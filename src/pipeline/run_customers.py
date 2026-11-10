@@ -219,7 +219,10 @@ def main() -> int:
         for path in sorted((SQL_DIR / "06_customers").glob("*.sql")):
             run_sql_file(engine, path, run_id)
         register_catalogue(engine)
-        for path in sorted((SQL_DIR / "03_tests").glob("1[7-9]_dq_*.sql")):
+        # 17-18 only: 19_dq_funnel_marts asserts on mart.funnel_*, which run_funnel builds
+        # later. Owning it here made the stage fail on a database that had never run the
+        # funnel build, which is every fresh clone.
+        for path in sorted((SQL_DIR / "03_tests").glob("1[7-8]_dq_*.sql")):
             run_sql_file(engine, path, run_id)
     except Exception as exc:  # noqa: BLE001 - recorded, re-raised below
         finish_run(engine, run_id, "failed", message=str(exc)[:900])
