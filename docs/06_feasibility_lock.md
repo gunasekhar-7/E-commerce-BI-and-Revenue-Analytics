@@ -376,3 +376,23 @@ its value, its provenance tag, the object it comes from and the query that regen
 
 No KPI verdict changes in this phase. The executive report is `reports/08_executive_report.md`;
 limitations are `reports/09_data_limitations.md`; method narrative is `docs/15_case_studies.md`.
+
+---
+
+## 18. Phase 10 addendum — hardening and reproduction
+
+A clean clone was executed, not asserted: fresh `git clone`, fresh virtualenv, empty database in the
+same container, data restored and verified by sha256 against the committed manifest.
+
+| Item | Measured | Effect on this document |
+|---|---|---|
+| Checksums | 10/10 match `_manifest.json` | The reproduction starts from verified bytes, not from whatever was on disk |
+| Stages | 9/9 exit 0 via `run_all` | One command replaces nine; a failure stops the chain instead of being masked |
+| Tests on the clone | 65/65 pass | The gates do not depend on state left behind by earlier phases |
+| Claims on the clone | 25/25 reproduce, 0 untraced | Traceability survives a rebuild, which is the only test that matters for it |
+| Defect found | `run_customers` owned `19_dq_funnel_marts` and died on `mart.funnel_summary` | Stage ownership corrected; visible only on a database that had never run the funnel |
+| Non-blocking DQ warning | `DQ-pay-04`: 2 payment rows with `payment_installments < 1` | Source-data artefact, severity warning, does not gate the build; recorded rather than suppressed |
+
+No KPI verdict changes. `A-41` (clean-clone reproduction) moves to RESOLVED with the log at
+`reports/11_clean_clone_log.md`; `A-60` (DAX never executed) remains open because no DAX engine
+is installed here.

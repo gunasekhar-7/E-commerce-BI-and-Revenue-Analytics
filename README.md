@@ -17,7 +17,7 @@ judgement.
 |---|---|
 | Warehouse | `raw` → `stg` → `warehouse` (star A) / `funnel` (star B) → `mart` → Power BI |
 | Facts | order line, order, session, event — each grain proven by a test |
-| Tests | 55 pytest gates, every assertion also written to `qa.check_results` |
+| Tests | 65 pytest gates, every assertion also written to `qa.check_results` |
 | Traceability | 25 executive-report claims, each re-executed against its source query on every build |
 | BI | 33 tables, 11 relationships, 47 DAX measures, 16 reconciliations at zero variance |
 | Report | 1 page, 5 findings, 3 recommendations, 0 untraced numbers |
@@ -135,7 +135,7 @@ No causal claim is made about discounts anywhere in the stack:
 docs/         charter, KPI dictionary, assumptions log, method docs, ADRs, interview pack
 sql/          DDL, raw, staging, tests, warehouse, marts, customers, funnel, semantic, insights
 src/          ingest, pipeline runners, profiling, utilities
-tests/        pytest gates for every layer (55)
+tests/        pytest gates for every layer (65)
 reports/      validation and analysis reports, executive report, clean-clone log
 powerbi/      model documentation and DAX measures (text; no binary .pbix committed)
 data/         documented sources + checksum manifest (data files are not committed)

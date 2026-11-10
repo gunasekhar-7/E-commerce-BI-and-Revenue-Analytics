@@ -105,6 +105,7 @@ Every `RESOLVED` row cites the check ID in `reports/01_profiling_report.md`.
 | A-60 | **NEW:** Phase 8 reconciles each measure's **SQL twin** against the governed mart and stores the DAX text beside it, because Power BI Desktop is not installed on the build machine | No DAX engine is available (checked: no Desktop, no `pbi-tools`, no Python DAX/ADOMD package). Claiming a DAX-to-SQL reconciliation without executing DAX would be a fabricated test result | The gate's DAX half is **open** until a Desktop session runs the library; `mart.bi_reconciliation` carries the expected value each measure must return | VERIFY | `reports/07_semantic_validation.md` shows 16/16 at zero variance with an explicit "DAX has not run" statement; due in Phase 10 |
 | A-61 | **NEW:** Every sentence in the executive report that states a quantity must carry a `[C-xx]` claim id resolvable in `mart.insight_claim`, and the build fails otherwise | "Traceable" is otherwise an honour system; a paragraph-level check plus a re-executable query per claim makes it a test | A numeric sentence must be registered before it can be published, which is slower to write but cannot silently drift | DECIDED | `reports/10_insight_validation.md` (25 claims, 0 untraced paragraphs); `tests/test_insights.py` includes a self-test proving the checker rejects an untraced figure |
 | A-62 | **NEW:** Recommendations are stated as evidence-linked actions, never as predicted effects; a recommendation resting on a MODELLED figure must say so | Phase 5–8 established association-only language (A-25); a recommendation that predicts an outcome would reintroduce the causal claim the project refuses to make | Recommendations read as priorities, not forecasts — the report cannot say what will happen if one is followed | DECIDED | `reports/08_executive_report.md` §What this report does not say; `docs/15_case_studies.md` "may not claim" per case |
+| A-63 | **NEW:** Every artefact is rebuilt by one command (`run_all`), which sequences the nine stages and stops at the first non-zero exit | Charter §4 and §7 require a single documented reproduction command; nine manual commands invite a partial rebuild that silently reports stale numbers | A stage failure cannot be masked by a later stage succeeding; resuming is explicit (`--from <stage>`) | DECIDED | `src/pipeline/run_all.py`; `reports/11_clean_clone_log.md` |
 
 ---
 
@@ -124,7 +125,7 @@ Every `RESOLVED` row cites the check ID in `reports/01_profiling_report.md`.
 | ID | Assumption | Rationale | Impact if wrong | Status | Evidence |
 |---|---|---|---|---|---|
 | A-40 | Full-refresh loads are acceptable at this volume (~1.5M rows) | Simplicity and reproducibility beat incremental complexity | Runtime grows if data expands | DECIDED | Full load completed in ~70 s |
-| A-41 | Docker Compose Postgres is available; native install is the fallback | Reproducibility for reviewers | Setup docs must cover both paths | VERIFY | Phase 10 — clean clone |
+| A-41 | Docker Compose Postgres is available; native install is the fallback | Reproducibility for reviewers | Setup docs must cover both paths | RESOLVED | `reports/11_clean_clone_log.md` — clone of commit `570899d`, 10/10 checksums, 9/9 stages, 65/65 tests, 25/25 claims on a database created empty in the same container |
 | A-42 | Power BI Import mode is sufficient | 100k rows refresh in seconds | DirectQuery adds latency for no benefit | DECIDED | — |
 | A-43 | Dashboard sharing uses `.pbix` + PDF + screenshots, not publish-to-web | Tenant licensing is not guaranteed | Reviewers cannot see a live report — mitigated by screenshots and a recorded demo | DECIDED | — |
 
@@ -143,11 +144,11 @@ Every `RESOLVED` row cites the check ID in `reports/01_profiling_report.md`.
 
 | Status | Count |
 |---|---|
-| DECIDED (frozen, argued) | 38 |
-| RESOLVED (verified with evidence) | 20 |
-| VERIFY (due in a named later phase) | 2 |
+| DECIDED (frozen, argued) | 39 |
+| RESOLVED (verified with evidence) | 21 |
+| VERIFY (due in a named later phase) | 1 |
 | SUPERSEDED (replaced, row retained) | 2 |
-| **Total** | **62** |
+| **Total** | **63** |
 
 *Tally re-derived from the table rows in Phase 4; the Phase 3 figure (29/12/4/2 = 49) did not sum to its own total and is superseded by the counts above.*
 
@@ -169,6 +170,7 @@ Every `RESOLVED` row cites the check ID in `reports/01_profiling_report.md`.
 | 2026-11-09 | v1.3 Phase 4: A-50/A-51/A-52 added from the star-schema build; A-49 evidence corrected (488,360 is view sessions; total sessions 490,398); §9 tally re-derived from rows — now 30/16/4/2 = 52, correcting the inconsistent Phase 3 figure |
 | 2026-11-09 | v1.4 Phase 5: A-24 resolved (mix-shift guard measured, max 0.0753); A-21 evidence added (category-invariant anchor, no manufactured ranking); tally now 30/17/3/2 = 52 |
 | 2026-11-09 | v1.5 Phase 6: A-13 resolved (97.00% F=1; ties never split) and A-15 resolved (threshold 30, 0 cohorts below); A-53 added (window-bounded customer population); tally now 31/19/1/2 = 53, with only A-41 (clean-clone reproduction, Phase 10) outstanding |
+| 2026-11-10 | v1.9 Phase 10: A-63 added (single-command `run_all` reproduction, stops at first failure); A-41 resolved by an executed clean clone (fresh clone, fresh venv, empty database, 65/65 tests); A-60 still open — no DAX engine; tally now 39/21/1/2 = 63 |
 | 2026-11-10 | v1.8 Phase 9: A-61 added (numeric sentences require resolvable claim ids, enforced) and A-62 added (recommendations are evidence-linked, never forecast); tally now 38/20/2/2 = 62 |
 | 2026-11-10 | v1.7 Phase 8: A-59 added (two model calendars, no relationship) and A-60 added (DAX not executed here; reconciliation via SQL twins); tally now 36/20/2/2 = 60, with A-41 and A-60 outstanding |
 | 2026-11-10 | v1.6 Phase 7: A-54 resolved (view stage 99.584%, 2,038 sessions without a view); A-55..A-58 added (non-additive category pairs, within-file prior-purchase proxy with 214 excluded sessions, relative price quintiles, NULL for 0/0 rates); tally now 35/20/1/2 = 58 |

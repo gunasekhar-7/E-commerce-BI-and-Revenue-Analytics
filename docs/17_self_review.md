@@ -43,6 +43,12 @@ reconciliation caught it because the two numbers had to agree and did not.
 the mart rounded margin per row while the check rounded the total. Fixed by rounding inside the
 aggregate, not by widening the tolerance — the whole point of "zero variance" is that it stays zero.
 
+**The stage that depended on a table another stage had not built yet (Phase 10).** The clean clone
+failed at the customer stage with `relation "mart.funnel_summary" does not exist`: `run_customers`
+globbed the funnel DQ suite, which asserts on marts the *next* stage creates. It worked for four
+phases only because the development database had once been built in a different order. Fixed by
+narrowing the glob; recorded in `reports/11_clean_clone_log.md`.
+
 **The traceability checker that flagged its own formatting (Phase 9).** The first run of the
 claim gate reported 10 untraced lines. Nine were artefacts of checking line-by-line when markdown
 wraps sentences, so the `[C-xx]` marker sat on the next line. I fixed the checker to evaluate
@@ -80,10 +86,11 @@ Trusting the description would have mislabelled five months of behaviour.
   metric join, so the invariant holds — but the diagram promised a table that does not exist.
   Recorded in the ADR-0001 addendum rather than quietly deleted from the charter, which is
   frozen.
-- **Two historical DQ failures remain in `qa.check_results`** alongside the passes. They are rows
-  from runs made before the underlying defects were fixed; the newest runs are clean. I left them
-  in rather than deleting history, because a governance table that can be quietly pruned is not a
-  governance table.
+- **A standing `warning`-severity DQ failure remains in `qa.check_results`.** `DQ-pay-04` reports
+  two payment rows with `payment_installments < 1` in the source data. It is declared a warning, not
+  a blocker, so the build proceeds; older FAIL rows from runs that predate fixes sit beside it. I
+  left them in rather than deleting history, because a governance table that can be quietly pruned
+  is not a governance table.
 
 ---
 
