@@ -1,0 +1,128 @@
+-- =============================================================================
+-- File:        sql/08_insights/01_build_insight_register.sql
+-- Business:    Phase 9 — every sentence in the executive report carries a claim id
+--              that resolves to a query and a provenance tag.
+-- Grain:       one claim (mart.insight_claim)
+-- Sources:    mart.* (values are read, never retyped)
+-- Provenance:  REAL for measured figures, MODELLED for the profitability band,
+--              BLOCKED for the uncomputable KPIs.
+-- Notes:       The runner re-executes source_sql and fills verified_value. A claim
+--              whose query does not reproduce its sentence fails the build.
+-- =============================================================================
+
+INSERT INTO mart.insight_claim (
+    claim_id, finding_id, section, statement, value, unit, kpi_id, provenance,
+    source_object, source_sql, source_file, load_run_id
+)
+SELECT m.claim_id, m.finding_id, m.section, m.statement, m.value, m.unit, m.kpi_id,
+       m.provenance, m.source_object, m.source_sql, m.source_file,
+       current_setting('app.run_id')::uuid
+FROM (VALUES
+-- F1 revenue concentration -----------------------------------------------------
+('C-01', 'F1', 'headline', 'Delivered net revenue was 15,373,120.01 across the analysis window',
+ 15373120.01::numeric, 'BRL', 'KPI-R-04', 'REAL', 'mart.revenue_monthly',
+ 'SELECT sum(net_revenue) FROM mart.revenue_monthly',
+ 'sql/05_marts/03_load_mart_revenue_monthly.sql'),
+('C-02', 'F1', 'support', 'the window covers 20 months',
+ 20::numeric, 'months', 'KPI-R-01', 'REAL', 'mart.revenue_monthly',
+ 'SELECT count(*) FROM mart.revenue_monthly',
+ 'sql/05_marts/03_load_mart_revenue_monthly.sql'),
+('C-03', 'F1', 'support', '96,211 delivered orders',
+ 96211::numeric, 'count', 'KPI-R-07', 'REAL', 'mart.revenue_monthly',
+ 'SELECT sum(order_count) FROM mart.revenue_monthly',
+ 'sql/05_marts/03_load_mart_revenue_monthly.sql'),
+('C-04', 'F1', 'support', 'weighted AOV of 159.79',
+ 159.79::numeric, 'BRL', 'KPI-R-04', 'REAL', 'mart.revenue_monthly',
+ 'SELECT round(sum(net_revenue) / sum(order_count), 2) FROM mart.revenue_monthly',
+ 'sql/05_marts/03_load_mart_revenue_monthly.sql'),
+('C-05', 'F1', 'headline', 'the top 20% of categories produce 76.33% of item revenue',
+ 76.33::numeric, '%', 'KPI-R-11', 'REAL', 'mart.revenue_by_category',
+ 'SELECT sum(revenue_share_pct) FROM mart.revenue_by_category WHERE is_top20pct',
+ 'sql/05_marts/04_load_mart_revenue_by_category.sql'),
+('C-06', 'F1', 'support', 'the largest category holds 9.33% of item revenue',
+ 9.33::numeric, '%', 'KPI-R-11', 'REAL', 'mart.revenue_by_category',
+ 'SELECT revenue_share_pct FROM mart.revenue_by_category ORDER BY revenue_rank LIMIT 1',
+ 'sql/05_marts/04_load_mart_revenue_by_category.sql'),
+-- F2 geography ---------------------------------------------------------------
+('C-07', 'F2', 'headline', 'Sao Paulo accounts for 38.36% of net revenue',
+ 38.36::numeric, '%', 'KPI-R-12', 'REAL', 'mart.revenue_by_state',
+ 'SELECT revenue_share_pct FROM mart.revenue_by_state WHERE state = ''SP''',
+ 'sql/05_marts/05_load_mart_revenue_by_state.sql'),
+('C-08', 'F2', 'support', 'Sao Paulo has a late-delivery rate of 4.40%',
+ 4.40::numeric, '%', 'KPI-R-12', 'REAL', 'mart.revenue_by_state',
+ 'SELECT late_delivery_pct FROM mart.revenue_by_state WHERE state = ''SP''',
+ 'sql/05_marts/05_load_mart_revenue_by_state.sql'),
+('C-09', 'F2', 'support', 'Rio de Janeiro is the second state at 13.29% of net revenue',
+ 13.29::numeric, '%', 'KPI-R-12', 'REAL', 'mart.revenue_by_state',
+ 'SELECT revenue_share_pct FROM mart.revenue_by_state WHERE state = ''RJ''',
+ 'sql/05_marts/05_load_mart_revenue_by_state.sql'),
+('C-10', 'F2', 'headline', 'Rio de Janeiro has an 11.66% late-delivery rate',
+ 11.66::numeric, '%', 'KPI-R-12', 'REAL', 'mart.revenue_by_state',
+ 'SELECT late_delivery_pct FROM mart.revenue_by_state WHERE state = ''RJ''',
+ 'sql/05_marts/05_load_mart_revenue_by_state.sql'),
+-- F3 single-purchase base ----------------------------------------------------
+('C-11', 'F3', 'headline', 'the repeat purchase rate is 3.00%',
+ 3.00::numeric, '%', 'KPI-C-03', 'REAL', 'mart.customer_summary',
+ 'SELECT repeat_rate_pct FROM mart.customer_summary',
+ 'sql/06_customers/07_load_mart_customer_summary.sql'),
+('C-12', 'F3', 'support', '1.03 orders per customer',
+ 1.03::numeric, 'count', 'KPI-C-04', 'REAL', 'mart.customer_summary',
+ 'SELECT orders_per_customer FROM mart.customer_summary',
+ 'sql/06_customers/07_load_mart_customer_summary.sql'),
+('C-13', 'F3', 'headline', '97.00% of customers score F=1 on frequency',
+ 97.00::numeric, '%', 'A-13', 'REAL', 'mart.customer_summary',
+ 'SELECT f1_share_pct FROM mart.customer_summary',
+ 'sql/06_customers/07_load_mart_customer_summary.sql'),
+('C-14', 'F3', 'support', '2.28% of eligible customers place a second order within 90 days',
+ 2.28::numeric, '%', 'KPI-C-06', 'REAL', 'mart.customer_summary',
+ 'SELECT second_order_90d_pct FROM mart.customer_summary',
+ 'sql/06_customers/07_load_mart_customer_summary.sql'),
+('C-15', 'F3', 'support', 'the median inter-purchase interval among repeat buyers is 29 days',
+ 29::numeric, 'days', 'KPI-C-05', 'REAL', 'mart.customer_summary',
+ 'SELECT median_interpurchase_days FROM mart.customer_summary',
+ 'sql/06_customers/07_load_mart_customer_summary.sql'),
+('C-16', 'F3', 'support', 'mean month-1 cohort retention is 0.48%',
+ 0.48::numeric, '%', 'KPI-C-08', 'REAL', 'mart.cohort_summary',
+ 'SELECT round(avg(retention_m1_pct), 2) FROM mart.cohort_summary WHERE retention_m1_pct IS NOT NULL',
+ 'sql/06_customers/04_load_mart_cohort_retention.sql'),
+-- F4 modelled profitability --------------------------------------------------
+('C-17', 'F4', 'headline', 'the central margin scenario is 35.0%',
+ 35.0::numeric, '%', 'KPI-P-03', 'MODELLED', 'mart.profitability_category',
+ 'SELECT max(margin_pct) FROM mart.profitability_category WHERE scenario = ''central''',
+ 'sql/05_marts/09_load_mart_profitability_category.sql'),
+('C-18', 'F4', 'support', 'the low case is 25.0%',
+ 25.0::numeric, '%', 'KPI-P-04', 'MODELLED', 'mart.profitability_category',
+ 'SELECT min(margin_pct) FROM mart.profitability_category',
+ 'sql/05_marts/09_load_mart_profitability_category.sql'),
+('C-19', 'F4', 'support', 'the high case is 45.0%',
+ 45.0::numeric, '%', 'KPI-P-04', 'MODELLED', 'mart.profitability_category',
+ 'SELECT max(margin_pct) FROM mart.profitability_category',
+ 'sql/05_marts/09_load_mart_profitability_category.sql'),
+-- F5 funnel ------------------------------------------------------------------
+('C-20', 'F5', 'headline', 'the funnel holds 490,398 sessions',
+ 490398::numeric, 'count', 'KPI-F-01', 'REAL', 'mart.funnel_summary',
+ 'SELECT session_count FROM mart.funnel_summary',
+ 'sql/06_funnel/10_load_mart_funnel_summary.sql'),
+('C-21', 'F5', 'support', '8.451% of view sessions add to cart',
+ 8.451::numeric, '%', 'KPI-F-04', 'REAL', 'mart.funnel_summary',
+ 'SELECT add_to_cart_pct FROM mart.funnel_summary',
+ 'sql/06_funnel/10_load_mart_funnel_summary.sql'),
+('C-22', 'F5', 'headline', '58.987% of cart sessions go on to purchase',
+ 58.987::numeric, '%', 'KPI-F-08', 'REAL', 'mart.funnel_summary',
+ 'SELECT cart_to_purchase_pct FROM mart.funnel_summary',
+ 'sql/06_funnel/10_load_mart_funnel_summary.sql'),
+('C-23', 'F5', 'support', '4.964% of sessions convert end to end',
+ 4.964::numeric, '%', 'KPI-F-06', 'REAL', 'mart.funnel_summary',
+ 'SELECT session_conversion_pct FROM mart.funnel_summary',
+ 'sql/06_funnel/10_load_mart_funnel_summary.sql'),
+('C-24', 'F5', 'support', '5.231% of identified users purchase',
+ 5.231::numeric, '%', 'KPI-F-07', 'REAL', 'mart.funnel_summary',
+ 'SELECT user_conversion_pct FROM mart.funnel_summary',
+ 'sql/06_funnel/10_load_mart_funnel_summary.sql'),
+-- limitations ----------------------------------------------------------------
+('C-25', 'F1', 'limitation', 'two KPIs cannot be computed from this source',
+ 2::numeric, 'count', 'KPI-F-05 / KPI-F-09', 'BLOCKED', 'mart.funnel_summary',
+ 'SELECT CASE WHEN blocked_kpis LIKE ''%KPI-F-05%'' AND blocked_kpis LIKE ''%KPI-F-09%'' THEN 2 ELSE 0 END FROM mart.funnel_summary',
+ 'sql/06_funnel/10_load_mart_funnel_summary.sql')
+) AS m (claim_id, finding_id, section, statement, value, unit, kpi_id, provenance,
+        source_object, source_sql, source_file);

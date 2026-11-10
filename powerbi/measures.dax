@@ -1,0 +1,284 @@
+// =============================================================================
+// File:      powerbi/measures.dax
+// Purpose:   The governed measure library for the Phase 8 semantic model.
+// Model:     see powerbi/model.md (table names below are model table names)
+// Convention: docs/05_naming_conventions.md §8 — Title Case, `%` suffix for ratios,
+//             `[MODELLED]` in the display name for anything not measured from source,
+//             one display folder per pillar.
+// Status:    NOT EXECUTED. Power BI Desktop is not installed on the build machine, so
+//             these definitions are reconciled through their SQL twins in
+//             mart.bi_reconciliation (A-60). Do not describe a number from this file as
+//             "a DAX result" until a Desktop session has run it.
+// =============================================================================
+
+// ---------------------------------------------------------------- Revenue ----
+
+// Folder: Revenue | Format: #,0.00 | KPI: KPI-R-04
+Net Revenue =
+CALCULATE (
+    SUMX ( 'Sales', 'Sales'[price] + 'Sales'[freight_value] ),
+    'Order Status'[is_realised] = TRUE ()
+)
+
+// Folder: Revenue | Format: #,0.00 | KPI: KPI-R-03
+Gross Item Revenue =
+CALCULATE (
+    SUM ( 'Sales'[price] ),
+    'Order Status'[is_realised] = TRUE ()
+)
+
+// Folder: Revenue | Format: #,0.00 | KPI: KPI-R-13
+Freight Revenue =
+CALCULATE (
+    SUM ( 'Sales'[freight_value] ),
+    'Order Status'[is_realised] = TRUE ()
+)
+
+// Folder: Revenue | Format: #,0 | KPI: KPI-R-07
+Delivered Orders =
+CALCULATE (
+    DISTINCTCOUNT ( 'Sales'[order_id] ),
+    'Order Status'[is_realised] = TRUE ()
+)
+
+// Folder: Revenue | Format: #,0.00 | KPI: KPI-R-04 / KPI-R-07
+AOV =
+DIVIDE ( [Net Revenue], [Delivered Orders] )
+
+// Folder: Revenue | Format: #,0 | KPI: KPI-R-09
+Active Customers =
+CALCULATE (
+    DISTINCTCOUNT ( 'Customer'[customer_unique_id] ),
+    'Order Status'[is_realised] = TRUE ()
+)
+
+// Folder: Revenue | Format: #,0.00
+Revenue per Active Customer =
+DIVIDE ( [Net Revenue], [Active Customers] )
+
+// Folder: Revenue | Format: 0.0% | KPI: KPI-R-10
+Revenue MoM % =
+VAR CurrentMonth = [Net Revenue]
+VAR PriorMonth =
+    CALCULATE ( [Net Revenue], DATEADD ( 'Date Sales'[full_date], -1, MONTH ) )
+RETURN
+    DIVIDE ( CurrentMonth - PriorMonth, PriorMonth )
+
+// Folder: Revenue | Format: #,0.00 | KPI: KPI-R-14
+Revenue MA3 =
+AVERAGEX (
+    DATESINPERIOD ( 'Date Sales'[full_date], MAX ( 'Date Sales'[full_date] ), -3, MONTH ),
+    [Net Revenue]
+)
+
+// Folder: Revenue | Format: 0.0% | KPI: KPI-R-11
+Top 20% Category Share =
+VAR TotalItemRevenue = SUM ( 'Revenue by Category'[item_revenue] )
+VAR TopRevenue =
+    CALCULATE (
+        SUM ( 'Revenue by Category'[item_revenue] ),
+        FILTER ( 'Revenue by Category', 'Revenue by Category'[is_top20pct] = TRUE () )
+    )
+RETURN
+    DIVIDE ( TopRevenue, TotalItemRevenue )
+
+// Folder: Revenue | Format: 0.0% | KPI: KPI-R-06
+Cancellation Leak % =
+DIVIDE (
+    CALCULATE (
+        SUMX ( 'Sales', 'Sales'[price] + 'Sales'[freight_value] ),
+        'Order Status'[is_leak] = TRUE ()
+    ),
+    CALCULATE ( SUMX ( 'Sales', 'Sales'[price] + 'Sales'[freight_value] ), ALL ( 'Order Status' ) )
+)
+
+// ------------------------------------------------------------ Customer -------
+
+// Folder: Customer | Format: #,0 | KPI: KPI-C-01
+Customers =
+DISTINCTCOUNT ( 'Customer'[customer_unique_id] )
+
+// Folder: Customer | Format: 0.00% | KPI: KPI-C-03
+Repeat Rate % =
+DIVIDE (
+    COUNTROWS ( FILTER ( 'RFM', 'RFM'[is_repeat] = TRUE () ) ),
+    COUNTROWS ( 'RFM' )
+)
+
+// Folder: Customer | Format: 0.00 | KPI: KPI-C-04
+Orders per Customer =
+DIVIDE ( SUM ( 'Customer Summary'[order_count] ), SUM ( 'Customer Summary'[customer_count] ) )
+
+// Folder: Customer | Format: #,0.0 | KPI: KPI-C-05
+// Snapshot-level: the median is computed over repeat buyers in the pipeline and
+// stored once on the scorecard. It is NOT sliceable — a card must say so.
+Median Inter-Purchase Days =
+MAX ( 'Customer Summary'[median_interpurchase_days] )
+
+// Folder: Customer | Format: 0.00% | KPI: KPI-C-06
+// Maturity-guarded denominator: only customers whose first order is 90+ days before
+// the window end are eligible; recent acquirers are excluded, not counted as failures.
+Second Order 90d % =
+SUM ( 'Customer Summary'[second_order_90d_pct] ) / 100
+
+// Folder: Customer | Format: 0.00% | KPI: KPI-C-09
+Lapse Rate % =
+SUM ( 'Customer Summary'[lapse_rate_pct] ) / 100
+
+// Folder: Customer | Format: 0.00% | A-13 measurement
+F=1 Share % =
+VAR Total = COUNTROWS ( 'RFM' )
+VAR F1 = COUNTROWS ( FILTER ( 'RFM', 'RFM'[f_score] = 1 ) )
+RETURN
+    DIVIDE ( F1, Total )
+
+// Folder: Customer | Format: 0.00% | KPI: KPI-C-15
+Segment Revenue Share =
+DIVIDE ( SUM ( 'RFM Segments'[net_revenue] ), CALCULATE ( SUM ( 'RFM Segments'[net_revenue] ), ALL ( 'RFM Segments' ) ) )
+
+// Folder: Customer | Format: 0.00% | KPI: KPI-C-08
+Cohort Retention M1 % =
+VAR CohortSize = SUM ( 'Cohort Retention'[cohort_size] )
+VAR Retained =
+    CALCULATE (
+        SUM ( 'Cohort Retention'[retained_customers] ),
+        'Cohort Retention'[month_index] = 1
+    )
+RETURN
+    DIVIDE ( Retained, CohortSize )
+
+// Folder: Customer | Format: #,0
+Cohort Size =
+SUM ( 'Cohorts'[cohort_size] )
+
+// Folder: Customer | Format: #,0 | A-16 guard
+Immature Cohort Cells =
+CALCULATE (
+    COUNTROWS ( 'Cohort Retention' ),
+    'Cohort Retention'[is_mature] = FALSE ()
+)
+
+// ---------------------------------------------------------- Profitability ---
+
+// Folder: Profitability | Format: #,0.00 | KPI: KPI-P-01 | MODELLED
+// ROUND per row, because that is how the mart stores modelled_cogs. Rounding the
+// total instead leaves a 6-cent gap (measured), which would fail the reconciliation.
+Modelled COGS [MODELLED] =
+SUMX (
+    'Profitability [MODELLED]',
+    ROUND ( 'Profitability [MODELLED]'[item_revenue] * 'Profitability [MODELLED]'[cost_ratio], 2 )
+)
+
+// Folder: Profitability | Format: #,0.00 | KPI: KPI-P-02 | MODELLED
+Gross Profit [MODELLED] =
+SUM ( 'Profitability [MODELLED]'[modelled_gross_profit] )
+
+// Folder: Profitability | Format: 0.0% | KPI: KPI-P-03 | MODELLED
+Gross Margin % [MODELLED] =
+DIVIDE ( [Gross Profit [MODELLED]], SUM ( 'Profitability [MODELLED]'[item_revenue] ) )
+
+// Folder: Profitability | Format: 0.0% | KPI: KPI-P-04 | MODELLED
+Margin Low % [MODELLED] =
+AVERAGE ( 'Margin Sensitivity [MODELLED]'[margin_pct_low] )
+
+// Folder: Profitability | Format: 0.0% | KPI: KPI-P-04 | MODELLED
+Margin High % [MODELLED] =
+AVERAGE ( 'Margin Sensitivity [MODELLED]'[margin_pct_high] )
+
+// ------------------------------------------------------------------ Discount -
+
+// Folder: Discount | Format: 0.0% | KPI: KPI-D-03 | MODELLED
+Band Revenue Share [MODELLED] =
+DIVIDE (
+    SUM ( 'Discount Bands [MODELLED]'[item_revenue] ),
+    CALCULATE ( SUM ( 'Discount Bands [MODELLED]'[item_revenue] ), ALL ( 'Discount Bands [MODELLED]' ) )
+)
+
+// Folder: Discount | Format: #,0.00 | KPI: KPI-D-04 | MODELLED
+AOV by Band [MODELLED] =
+DIVIDE (
+    SUM ( 'Discount Bands [MODELLED]'[item_revenue] ),
+    SUM ( 'Discount Bands [MODELLED]'[order_count] )
+)
+
+// Folder: Discount | Format: 0.0000 | A-24 guard | MODELLED
+Max Mix Shift [MODELLED] =
+MAXX ( 'Discount Bands [MODELLED]', 'Discount Bands [MODELLED]'[mix_shift_check] )
+
+// Folder: Discount | Format: #,0.00 | KPI: KPI-D-07
+AOV by Installment Band =
+DIVIDE ( SUM ( 'Installment Mix'[net_revenue] ), SUM ( 'Installment Mix'[order_count] ) )
+
+// -------------------------------------------------------------------- Funnel -
+
+// Folder: Funnel | Format: #,0 | KPI: KPI-F-01
+Sessions =
+COUNTROWS ( 'Sessions' )
+
+// Folder: Funnel | Format: #,0 | KPI: KPI-F-03
+View Sessions =
+CALCULATE ( COUNTROWS ( 'Sessions' ), 'Sessions'[has_view] = TRUE () )
+
+// Folder: Funnel | Format: #,0 | KPI: KPI-F-04
+Cart Sessions =
+CALCULATE ( COUNTROWS ( 'Sessions' ), 'Sessions'[has_cart] = TRUE () )
+
+// Folder: Funnel | Format: #,0 | KPI: KPI-F-06
+Purchase Sessions =
+CALCULATE ( COUNTROWS ( 'Sessions' ), 'Sessions'[has_purchase] = TRUE () )
+
+// Folder: Funnel | Format: 0.00% | KPI: KPI-F-03 | denominator: all sessions (A-54)
+Product View Rate % =
+DIVIDE ( [View Sessions], [Sessions] )
+
+// Folder: Funnel | Format: 0.00% | KPI: KPI-F-04 | denominator: view sessions
+Add-to-Cart % =
+DIVIDE ( [Cart Sessions], [View Sessions] )
+
+// Folder: Funnel | Format: 0.00% | KPI: KPI-F-08 | denominator: cart sessions
+Cart-to-Purchase % =
+DIVIDE ( [Purchase Sessions], [Cart Sessions] )
+
+// Folder: Funnel | Format: 0.00% | KPI: KPI-F-06 | denominator: all sessions
+Session Conversion % =
+DIVIDE ( [Purchase Sessions], [Sessions] )
+
+// Folder: Funnel | Format: 0.00% | KPI: KPI-F-07 | grain: user, not session
+User Conversion % =
+DIVIDE (
+    CALCULATE ( DISTINCTCOUNT ( 'Events'[user_id] ), 'Events'[event_type] = "purchase" ),
+    DISTINCTCOUNT ( 'Events'[user_id] )
+)
+
+// Folder: Funnel | Format: 0.00% | A-56
+Prior-Purchase Conversion % =
+DIVIDE (
+    CALCULATE (
+        SUM ( 'Funnel User Types'[purchase_sessions] ),
+        'Funnel User Types'[user_type] = "prior_purchase"
+    ),
+    CALCULATE (
+        SUM ( 'Funnel User Types'[sessions] ),
+        'Funnel User Types'[user_type] = "prior_purchase"
+    )
+)
+
+// Folder: Funnel | Format: 0.00% | F5 / A-54
+Sessions Without a View % =
+DIVIDE ( SUM ( 'Funnel Summary'[sessions_without_view] ), SUM ( 'Funnel Summary'[session_count] ) )
+
+// ---------------------------------------------------------------- Governance --
+
+// Folder: Governance | Format: #,0
+Reconciliation Checks =
+COUNTROWS ( 'Reconciliation' )
+
+// Folder: Governance | Format: #,0
+Reconciliations Passing =
+CALCULATE ( COUNTROWS ( 'Reconciliation' ), 'Reconciliation'[status] = "PASS" )
+
+// Folder: Governance | Format: #,0 | must be 2 (KPI-F-05, KPI-F-09)
+Blocked KPI Count =
+VAR BlockedText = MAX ( 'Funnel Summary'[blocked_kpis] )
+RETURN
+    IF ( ISBLANK ( BlockedText ), 0, 2 )

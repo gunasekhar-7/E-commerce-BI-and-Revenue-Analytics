@@ -1,0 +1,85 @@
+{
+  "generated_at": "2026-11-09T09:50:20+00:00",
+  "files": {
+    "olist_orders_dataset.csv": {
+      "url": "https://huggingface.co/datasets/miminmoons/olist-ecommerce-for-delivery-and-review-prediction/resolve/main/data/olist_orders_dataset.csv",
+      "source": "olist (Kaggle via HF mirror)",
+      "kind": "olist",
+      "bytes": 17654914,
+      "sha256": "8df58ef3d2d7e9944010f7beecd9b75367f5588ec6e3c91cec19ae3345ef9ecf",
+      "downloaded_at": "2026-11-09T09:35:39+00:00"
+    },
+    "olist_order_items_dataset.csv": {
+      "url": "https://huggingface.co/datasets/miminmoons/olist-ecommerce-for-delivery-and-review-prediction/resolve/main/data/olist_order_items_dataset.csv",
+      "source": "olist (Kaggle via HF mirror)",
+      "kind": "olist",
+      "bytes": 15438671,
+      "sha256": "0bc4d068c4fe38cbb01bd90e8746e3c613fe7b4baef75fab7b0e329701c3e279",
+      "downloaded_at": "2026-11-09T09:35:49+00:00"
+    },
+    "olist_order_payments_dataset.csv": {
+      "url": "https://huggingface.co/datasets/miminmoons/olist-ecommerce-for-delivery-and-review-prediction/resolve/main/data/olist_order_payments_dataset.csv",
+      "source": "olist (Kaggle via HF mirror)",
+      "kind": "olist",
+      "bytes": 5777138,
+      "sha256": "4f713964f2815dbbaa40b9488268c55aac3627bfce5aa96cf58d1f3616de3cc0",
+      "downloaded_at": "2026-11-09T09:35:51+00:00"
+    },
+    "olist_order_reviews_dataset.csv": {
+      "url": "https://huggingface.co/datasets/miminmoons/olist-ecommerce-for-delivery-and-review-prediction/resolve/main/data/olist_order_reviews_dataset.csv",
+      "source": "olist (Kaggle via HF mirror)",
+      "kind": "olist",
+      "bytes": 14451670,
+      "sha256": "012b61c7593e34f51fa614efdf802b9c7056ce6aae5307ddb93236e7cfc797d7",
+      "downloaded_at": "2026-11-09T09:36:02+00:00"
+    },
+    "olist_customers_dataset.csv": {
+      "url": "https://huggingface.co/datasets/miminmoons/olist-ecommerce-for-delivery-and-review-prediction/resolve/main/data/olist_customers_dataset.csv",
+      "source": "olist (Kaggle via HF mirror)",
+      "kind": "olist",
+      "bytes": 9033957,
+      "sha256": "983a422239e1712ded753b3bf9ecf47dc73f144d306029dcfa99e70a226883d2",
+      "downloaded_at": "2026-11-09T09:36:04+00:00"
+    },
+    "olist_products_dataset.csv": {
+      "url": "https://huggingface.co/datasets/miminmoons/olist-ecommerce-for-delivery-and-review-prediction/resolve/main/data/olist_products_dataset.csv",
+      "source": "olist (Kaggle via HF mirror)",
+      "kind": "olist",
+      "bytes": 2379446,
+      "sha256": "3e6569628a17fbc75fd206ee357b59e20364b9afa90f5b6cd5b4d624c58aa9cc",
+      "downloaded_at": "2026-11-09T09:36:06+00:00"
+    },
+    "olist_sellers_dataset.csv": {
+      "url": "https://huggingface.co/datasets/miminmoons/olist-ecommerce-for-delivery-and-review-prediction/resolve/main/data/olist_sellers_dataset.csv",
+      "source": "olist (Kaggle via HF mirror)",
+      "kind": "olist",
+      "bytes": 174703,
+      "sha256": "1f643d2b950373b85735e7794b20986f528d7a000432e7c6f9bcbb44d0846a0e",
+      "downloaded_at": "2026-11-09T09:36:07+00:00"
+    },
+    "olist_geolocation_dataset.csv": {
+      "url": "https://huggingface.co/datasets/miminmoons/olist-ecommerce-for-delivery-and-review-prediction/resolve/main/data/olist_geolocation_dataset.csv",
+      "source": "olist (Kaggle via HF mirror)",
+      "kind": "olist",
+      "bytes": 61273883,
+      "sha256": "b514f6fc991b9566aeba02aa5d67e2c3630f034b60a0e05aa0d082a3b66d88d6",
+      "downloaded_at": "2026-11-09T09:36:27+00:00"
+    },
+    "product_category_name_translation.csv": {
+      "url": "https://huggingface.co/datasets/miminmoons/olist-ecommerce-for-delivery-and-review-prediction/resolve/main/data/product_category_name_translation.csv",
+      "source": "olist (Kaggle via HF mirror)",
+      "kind": "olist",
+      "bytes": 2613,
+      "sha256": "a81f0d1f27b27e7293f761bc79e3ce8f348ee39c4b3ed3e49bde38f478586278",
+      "downloaded_at": "2026-11-09T09:36:28+00:00"
+    },
+    "rees46_electronics_events.csv.gz": {
+      "url": "https://data.rees46.com/datasets/electronics-events/electronics-events.csv.gz",
+      "source": "rees46 (data.rees46.com, CC BY 4.0)",
+      "kind": "rees46",
+      "bytes": 21350374,
+      "sha256": "cbcbedc28c39a6b2add493bbbd9f71c061ad9d84087b85e64c442e4d47f418e7",
+      "downloaded_at": "2026-11-09T09:50:20+00:00"
+    }
+  }
+}

@@ -1,0 +1,37 @@
+# ---- secrets & environment ----
+.env
+*.env.local
+
+# ---- virtual environment ----
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# ---- data (never committed) ----
+data/raw/*
+!data/raw/_manifest.json
+data/interim/*
+data/processed/*
+!data/raw/.gitkeep
+!data/interim/.gitkeep
+!data/processed/.gitkeep
+
+# ---- logs ----
+logs/
+*.log
+
+# ---- BI temp files ----
+*.pbix~
+~$*.pbix
+dashboards/*.pbix.tmp
+
+# ---- OS / editor ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# ---- clean-clone reproduction (Phase 10) ----
+.cleanclone/
