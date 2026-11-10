@@ -55,8 +55,8 @@ Requires Docker Desktop, Python 3.11 and ~150 MB of free data files.
 
 ```bash
 # 1. Database
-docker compose up -d
-cp .env.example .env                      # defaults already match docker-compose.yml
+cp .env.example .env                      # then set POSTGRES_PASSWORD (required; no fallback)
+docker compose up -d                      # postgres binds to 127.0.0.1 only
 
 # 2. Python environment
 python -m venv .venv

@@ -61,12 +61,36 @@ SOURCES = [
 ]
 
 
+class DigestMismatch(RuntimeError):
+    """Downloaded bytes do not match the digest recorded in the committed manifest."""
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def guard_digest(path: Path, known_sha256: str | None,
+                 accept_changed: bool = False) -> str:
+    """Hash a downloaded file and refuse to accept content that changed upstream.
+
+    The manifest is a pin, not a log. Without this check a compromised mirror's bytes
+    were hashed and written straight back over the recorded digest, so the next run
+    would treat them as verified. On mismatch the bytes are deleted rather than left on
+    disk to be picked up by a later run.
+    """
+    digest = sha256_file(path)
+    if known_sha256 and digest != known_sha256 and not accept_changed:
+        path.unlink(missing_ok=True)
+        raise DigestMismatch(
+            f"digest mismatch for {path.name}: manifest {known_sha256[:16]}… != "
+            f"downloaded {digest[:16]}…. Removed the file; refusing to accept changed "
+            f"content. Pass --accept-changed-digest to re-pin deliberately."
+        )
+    return digest
 
 
 def load_manifest() -> dict:
@@ -154,7 +178,8 @@ def verify_gzip(path: Path) -> bool:
         return False
 
 
-def main(force: bool = False, only: str | None = None) -> int:
+def main(force: bool = False, only: str | None = None,
+         accept_changed: bool = False) -> int:
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     manifest = load_manifest()
     files = manifest.setdefault("files", {})
@@ -188,12 +213,14 @@ def main(force: bool = False, only: str | None = None) -> int:
         if name.endswith(".gz") and not verify_gzip(dest):
             raise RuntimeError(f"{name} failed gzip integrity after download")
 
+        digest = guard_digest(dest, (entry or {}).get("sha256"), accept_changed)
+
         files[name] = {
             "url": spec["url"],
             "source": spec["source"],
             "kind": spec["kind"],
             "bytes": written,
-            "sha256": sha256_file(dest),
+            "sha256": digest,
             "downloaded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }
         save_manifest(manifest)
@@ -208,5 +235,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Download source datasets with checksums")
     parser.add_argument("--force", action="store_true", help="re-download every file")
     parser.add_argument("--only", default=None, help="download a single file by name")
+    parser.add_argument("--accept-changed-digest", action="store_true",
+                        help="re-pin a file whose upstream digest has changed (deliberate)")
     args = parser.parse_args()
-    raise SystemExit(main(force=args.force, only=args.only))
+    raise SystemExit(main(force=args.force, only=args.only,
+                          accept_changed=args.accept_changed_digest))

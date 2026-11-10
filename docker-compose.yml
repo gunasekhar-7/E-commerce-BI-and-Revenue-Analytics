@@ -6,10 +6,13 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-ecommerce_bi}
       POSTGRES_USER: ${POSTGRES_USER:-bi_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_locally}
+      # No default: a silently weak password is how a dev database ends up exposed.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (see .env.example)}
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
     ports:
-      - "${POSTGRES_PORT:-5433}:5432"
+      # Loopback only. Publishing on 0.0.0.0 put the database on every interface the
+      # host has, which is not needed by anything in this project.
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

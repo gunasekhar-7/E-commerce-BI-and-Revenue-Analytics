@@ -121,6 +121,22 @@ def test_requirements_are_pinned_with_upper_bounds():
     assert no_upper == [], f"no upper bound: {no_upper}"
 
 
+def test_compose_binds_postgres_to_loopback_and_requires_a_password():
+    """The database must not be reachable from the network on a defaulted password."""
+    body = (PROJECT_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    assert "127.0.0.1:" in body, "postgres port is published on all interfaces"
+    assert re.search(r"\$\{POSTGRES_PASSWORD:\?", body), "password has a silent default"
+    assert "change_me_locally" not in body
+
+
+def test_config_refuses_to_run_without_a_password(monkeypatch):
+    from src.utils import config
+
+    monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
+    with pytest.raises(RuntimeError, match="POSTGRES_PASSWORD is not set"):
+        config.get_settings()
+
+
 def test_gitignore_covers_secrets_and_data():
     body = (PROJECT_ROOT / ".gitignore").read_text(encoding="utf-8")
     for pattern in (".env", ".venv", "data/raw", "logs/"):

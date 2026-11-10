@@ -29,13 +29,26 @@ class Settings:
         )
 
 
+def _required(name: str) -> str:
+    """Read a setting that must be explicit — never silently defaulted."""
+    value = os.getenv(name)
+    if not value:
+        raise RuntimeError(
+            f"{name} is not set. Copy .env.example to .env and set it; "
+            "the database password is not defaulted."
+        )
+    return value
+
+
 def get_settings() -> Settings:
     return Settings(
-        host=os.getenv("POSTGRES_HOST", "localhost"),
+        # 127.0.0.1, not localhost: the container binds to IPv4 loopback only, and
+        # `localhost` resolves to ::1 first on Windows, where the connection stalls.
+        host=os.getenv("POSTGRES_HOST", "127.0.0.1"),
         port=int(os.getenv("POSTGRES_PORT", "5433")),
         dbname=os.getenv("POSTGRES_DB", "ecommerce_bi"),
         user=os.getenv("POSTGRES_USER", "bi_user"),
-        password=os.getenv("POSTGRES_PASSWORD", "change_me_locally"),
+        password=_required("POSTGRES_PASSWORD"),
     )
 
 

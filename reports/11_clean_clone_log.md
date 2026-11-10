@@ -101,3 +101,8 @@ POSTGRES_DB=ecommerce_bi_clone .venv/Scripts/python -m pytest tests/ -q
 
 Reproducing this on another machine requires Docker Desktop, Python 3.11, and the data files
 (re-download or restore, then verify against `_manifest.json`).
+
+> **Amended after the security review.** `POSTGRES_PASSWORD` is now required (no default) and the
+> container binds to `127.0.0.1` only, so a reproduction must set that variable in `.env` or the
+> environment before starting. The commands above were run before that hardening; the pipeline
+> itself is unchanged.
