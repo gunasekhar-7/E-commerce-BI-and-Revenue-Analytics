@@ -38,8 +38,8 @@ revenue?
 so numerator and denominator come from one governed population. "Late" is delivered after
 the estimated date, computed at order grain before aggregation.
 
-**Evidence.** SP: 38.36% of revenue [C-07], 4.40% late [C-08]. RJ: 13.29% of revenue [C-09],
-11.66% late [C-10].
+**Evidence.** SP: 38.36% of revenue [C-07], 4.50% late [C-08]. RJ: 13.29% of revenue [C-09],
+12.15% late [C-10].
 
 **Reading.** The second-largest state experiences roughly 2.6× the late rate of the first on
 less than half the revenue. This is a service gap on business already being won.

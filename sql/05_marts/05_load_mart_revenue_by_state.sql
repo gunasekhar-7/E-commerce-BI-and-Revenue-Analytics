@@ -26,9 +26,7 @@ base AS (
            count(DISTINCT f.customer_sk)                    AS customer_count,
            sum(f.price)::numeric(14,2)                      AS item_revenue,
            sum(f.freight_value)::numeric(14,2)              AS freight_revenue,
-           sum(f.price + f.freight_value)::numeric(14,2)    AS net_revenue,
-           avg(f.delivery_days)::numeric(6,2)               AS avg_delivery_days,
-           avg(CASE WHEN f.is_late_delivery THEN 1 ELSE 0 END)::numeric(6,4) * 100 AS late_delivery_pct
+           sum(f.price + f.freight_value)::numeric(14,2)    AS net_revenue
     FROM warehouse.fact_sales f
     JOIN warehouse.dim_order_status s ON s.status_sk = f.status_sk
     JOIN warehouse.dim_date d ON d.date_key = f.purchase_date_key
@@ -37,21 +35,46 @@ base AS (
     WHERE s.is_realised
       AND d.full_date BETWEEN p.d0 AND p.d1
     GROUP BY coalesce(c.state, 'UNKNOWN')
+),
+order_delivery AS (
+    -- Collapse to order grain before averaging so multi-item orders are weighted once
+    -- and missing delivery dates (is_late_delivery IS NULL) stay out of the denominator.
+    SELECT coalesce(c.state, 'UNKNOWN') AS state,
+           f.order_id,
+           max(f.delivery_days)         AS delivery_days,
+           bool_or(f.is_late_delivery)  AS is_late_delivery
+    FROM warehouse.fact_sales f
+    JOIN warehouse.dim_order_status s ON s.status_sk = f.status_sk
+    JOIN warehouse.dim_date d ON d.date_key = f.purchase_date_key
+    JOIN warehouse.dim_customer c ON c.customer_sk = f.customer_sk
+    CROSS JOIN p
+    WHERE s.is_realised
+      AND d.full_date BETWEEN p.d0 AND p.d1
+    GROUP BY coalesce(c.state, 'UNKNOWN'), f.order_id
+),
+delivery AS (
+    SELECT state,
+           avg(delivery_days)::numeric(6,2) AS avg_delivery_days,
+           round(count(*) FILTER (WHERE is_late_delivery) * 100.0
+                 / NULLIF(count(*) FILTER (WHERE is_late_delivery IS NOT NULL), 0), 2)::numeric(6,2) AS late_delivery_pct
+    FROM order_delivery
+    GROUP BY state
 )
-SELECT state,
-       order_count,
-       customer_count,
-       item_revenue,
-       freight_revenue,
-       net_revenue,
-       (net_revenue / NULLIF(order_count, 0))::numeric(12,2)                          AS aov,
-       row_number() OVER (ORDER BY item_revenue DESC, state)                          AS revenue_rank,
-       (item_revenue / NULLIF(sum(item_revenue) OVER (), 0) * 100)::numeric(6,2)      AS revenue_share_pct,
-       (freight_revenue / NULLIF(item_revenue, 0) * 100)::numeric(6,2)                AS freight_intensity_pct,
-       avg_delivery_days,
-       late_delivery_pct::numeric(6,2),
+SELECT b.state,
+       b.order_count,
+       b.customer_count,
+       b.item_revenue,
+       b.freight_revenue,
+       b.net_revenue,
+       (b.net_revenue / NULLIF(b.order_count, 0))::numeric(12,2)                      AS aov,
+       row_number() OVER (ORDER BY b.item_revenue DESC, b.state)                      AS revenue_rank,
+       (b.item_revenue / NULLIF(sum(b.item_revenue) OVER (), 0) * 100)::numeric(6,2)  AS revenue_share_pct,
+       (b.freight_revenue / NULLIF(b.item_revenue, 0) * 100)::numeric(6,2)            AS freight_intensity_pct,
+       dl.avg_delivery_days,
+       dl.late_delivery_pct,
        'REAL',
        false,
        nullif(current_setting('app.run_id', true), '')::uuid
-FROM base
-ORDER BY item_revenue DESC, state;
+FROM base b
+JOIN delivery dl ON dl.state = b.state
+ORDER BY b.item_revenue DESC, b.state;

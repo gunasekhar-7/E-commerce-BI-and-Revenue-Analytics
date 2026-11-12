@@ -8,10 +8,6 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import text
 
-from src.utils.db import get_engine
-
-engine = get_engine()
-
 WINDOW = """
     SELECT max(param_value::date) FILTER (WHERE param_key = 'analysis_start_date') AS d0,
            max(param_value::date) FILTER (WHERE param_key = 'analysis_end_date')   AS d1
@@ -20,21 +16,26 @@ WINDOW = """
 
 
 @pytest.fixture(scope="module")
-def run_id():
+def run_id(engine):
     with engine.connect() as conn:
-        rid = conn.execute(
+        row = conn.execute(
             text(
-                "SELECT run_id FROM meta.pipeline_runs WHERE stage = 'mart' "
+                "SELECT run_id, status FROM meta.pipeline_runs WHERE stage = 'mart' "
                 "ORDER BY started_at DESC LIMIT 1"
             )
-        ).scalar_one_or_none()
-    if rid is None:
+        ).mappings().one_or_none()
+    if row is None:
         pytest.skip("no mart run recorded; run `python -m src.pipeline.run_marts` first")
-    return rid
+    assert row["status"] == "succeeded", f"latest mart run status is {row['status']!r}"
+    return row["run_id"]
 
 
-def test_no_blocking_failures(run_id):
+def test_no_blocking_failures(engine, run_id):
     with engine.connect() as conn:
+        total = conn.execute(
+            text("SELECT count(*) FROM qa.check_results WHERE run_id = :r"),
+            {"r": run_id},
+        ).scalar_one()
         failures = conn.execute(
             text(
                 "SELECT check_id, table_name, expected, actual FROM qa.check_results "
@@ -43,13 +44,14 @@ def test_no_blocking_failures(run_id):
             ),
             {"r": run_id},
         ).mappings().all()
+    assert total > 0, "mart run wrote 0 DQ assertions"
     assert not failures, "blocking assertions failed: " + "; ".join(
         f"{f['check_id']} ({f['table_name']}): expected {f['expected']}, got {f['actual']}"
         for f in failures
     )
 
 
-def test_mart_revenue_reconciles_to_star():
+def test_mart_revenue_reconciles_to_star(engine):
     with engine.connect() as conn:
         net = conn.execute(
             text(
@@ -67,7 +69,7 @@ def test_mart_revenue_reconciles_to_star():
     assert net[0] == net[1]
 
 
-def test_every_mart_dimension_reconciles():
+def test_every_mart_dimension_reconciles(engine):
     """Category, state and seller marts must all equal the same star total."""
     with engine.connect() as conn:
         item, cat, state, seller = conn.execute(
@@ -88,7 +90,7 @@ def test_every_mart_dimension_reconciles():
     assert item == cat == state == seller
 
 
-def test_modelled_rows_are_all_badged():
+def test_modelled_rows_are_all_badged(engine):
     with engine.connect() as conn:
         bad = conn.execute(
             text(
@@ -105,7 +107,7 @@ def test_modelled_rows_are_all_badged():
     assert bad == 0
 
 
-def test_real_marts_carry_no_synthetic_rows():
+def test_real_marts_carry_no_synthetic_rows(engine):
     with engine.connect() as conn:
         bad = conn.execute(
             text(
@@ -122,7 +124,7 @@ def test_real_marts_carry_no_synthetic_rows():
     assert bad == 0
 
 
-def test_margin_formula_and_band_ordering():
+def test_margin_formula_and_band_ordering(engine):
     with engine.connect() as conn:
         bad_rows = conn.execute(
             text(
@@ -137,6 +139,7 @@ def test_margin_formula_and_band_ordering():
                 """
                 SELECT count(*) FROM mart.profitability_category
                 WHERE modelled_cogs <> round(item_revenue * cost_ratio, 2)
+                   OR modelled_cogs + modelled_gross_profit <> item_revenue
                 """
             )
         ).scalar_one()
@@ -144,7 +147,7 @@ def test_margin_formula_and_band_ordering():
     assert formula == 0
 
 
-def test_discount_bands_cover_all_lines_once():
+def test_discount_bands_cover_all_lines_once(engine):
     with engine.connect() as conn:
         n = conn.execute(text("SELECT count(*) FROM ext.discount_register")).scalar_one()
         lines = conn.execute(text("SELECT count(*) FROM warehouse.fact_sales")).scalar_one()

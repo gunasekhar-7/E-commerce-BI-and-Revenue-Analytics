@@ -128,8 +128,8 @@ would be wrong.
 |---|---|---|
 | Bar | `Installment Mix[installment_band]` × `aov` | 120.21 → 414.31; the only real lever |
 | Bar | `Discount Bands [MODELLED][band]` × `aov` | badge: band label invented (A-22) |
-| Table | band × `mix_shift_check` | max 0.0753, below the 0.10 flag (A-24) |
-| Cards | `Blocked KPI Count` = 2 · `Reconciliations Passing` = 16 | |
+| Table | band × `mix_shift_check` | max 0.0762, below the 0.10 flag (A-24) |
+| Cards | `Blocked KPI Count` = 2 · `Reconciliations Passing` = 18 | |
 | Table | `Reconciliation[measure_name, baseline_value, semantic_value, variance, status]` | the gate, on the page |
 | Text | "KPI-F-05: no checkout event. KPI-F-09: zero remove_from_cart events." | |
 | Card | refresh timestamp + source row counts | |
@@ -178,7 +178,7 @@ number reconciles" is only credible if a reader can see it.
 |---|---|---|
 | Model specified | `powerbi/model.md` — 33 tables, 11 relationships, 2 calendars | PASS |
 | ~30 governed measures | `powerbi/measures.dax` | PASS |
-| 12+ reconciliations | 16 checks, all at zero variance | PASS |
+| 12+ reconciliations | 18 checks, all at zero variance | PASS |
 | DAX-to-SQL parity | SQL twins reconciled; **DAX not executed** | **OPEN (A-60)** |
 | 6 dashboard pages designed | this document | PASS |
 | Cross-source mixing prevented | no calendar relationship; static measure test | PASS |

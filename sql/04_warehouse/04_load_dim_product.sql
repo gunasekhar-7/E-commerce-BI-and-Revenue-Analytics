@@ -4,8 +4,8 @@
 -- Sources:   stg.products
 -- Provenance: REAL
 -- Assumes:   A-10 (unknown category member), A-33 (English category label)
--- Notes:     category_l1 is the top level of the Portuguese dot-path, so the
---            hierarchy survives the English translation and stays joinable.
+-- Notes:     category_l1 is the leading stem of the underscore-separated Portuguese
+--            category label, giving a coarser drill level above category_en.
 -- =============================================================================
 
 INSERT INTO warehouse.dim_product (
@@ -18,7 +18,7 @@ SELECT row_number() OVER (ORDER BY product_id)::bigint,
        product_id,
        category_pt,
        category_en,
-       split_part(category_pt, '.', 1),
+       split_part(category_pt, '_', 1),
        is_category_unknown,
        weight_g,
        length_cm,

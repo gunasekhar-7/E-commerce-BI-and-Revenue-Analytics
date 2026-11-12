@@ -19,7 +19,10 @@ from datetime import datetime, timezone
 from sqlalchemy import text
 
 from src.utils.config import REPORTS_DIR, SQL_DIR
-from src.utils.db import finish_run, get_engine, run_sql_file, start_run
+from src.utils.db import (
+    finish_run, format_qa_sections, get_engine, load_checks, run_sql_file,
+    start_run, table_counts,
+)
 from src.utils.logging_config import get_logger
 
 logger = get_logger(__name__)
@@ -43,36 +46,12 @@ RAW_COUNTERPARTS = {
 }
 
 
-def table_counts(engine) -> dict[str, int]:
-    with engine.connect() as conn:
-        return {
-            t: conn.execute(text(f"SELECT count(*) FROM stg.{t}")).scalar_one()
-            for t in STAGING_TABLES
-        }
-
-
 def raw_counts(engine) -> dict[str, int]:
     with engine.connect() as conn:
         return {
             t: conn.execute(text(f"SELECT count(*) FROM {raw}")).scalar_one()
             for t, raw in RAW_COUNTERPARTS.items()
         }
-
-
-def load_checks(engine, run_id) -> list[dict]:
-    with engine.connect() as conn:
-        rows = conn.execute(
-            text(
-                """
-                SELECT check_id, table_name, rule_type, severity, expected, actual, status
-                FROM qa.check_results
-                WHERE run_id = :run_id
-                ORDER BY check_id
-                """
-            ),
-            {"run_id": run_id},
-        ).mappings().all()
-    return [dict(r) for r in rows]
 
 
 def rejected_count(engine, run_id) -> int:
@@ -128,28 +107,7 @@ def write_report(run_id, counts, raw, checks, rejected, elapsed) -> str:
     )
     out.append("")
 
-    if failed:
-        out.append("## 2. Failed assertions\n")
-        out.append("| Check | Table | Rule | Severity | Expected | Actual |")
-        out.append("|---|---|---|---|---|---|")
-        for c in failed:
-            out.append(
-                f"| `{c['check_id']}` | `{c['table_name']}` | {c['rule_type']} | "
-                f"**{c['severity']}** | {c['expected']} | {c['actual']} |"
-            )
-        out.append("")
-    else:
-        out.append("## 2. Failed assertions\n\nNone.\n")
-
-    out.append("## 3. All assertions\n")
-    out.append("| Check | Table | Rule | Severity | Expected | Actual | Status |")
-    out.append("|---|---|---|---|---|---|---|")
-    for c in checks:
-        out.append(
-            f"| `{c['check_id']}` | `{c['table_name']}` | {c['rule_type']} | "
-            f"{c['severity']} | {c['expected']} | {c['actual']} | {c['status']} |"
-        )
-    out.append("")
+    out.extend(format_qa_sections(checks, "2. Failed assertions", "3. All assertions"))
 
     out.append("## 4. Interpretation notes\n")
     out.append(
@@ -183,37 +141,40 @@ def main() -> int:
     logger.info("run %s started", run_id)
 
     try:
-        run_sql_file(engine, SQL_DIR / "00_ddl" / "03_create_staging_tables.sql", run_id)
-        for path in sorted((SQL_DIR / "02_staging").glob("*.sql")):
-            run_sql_file(engine, path, run_id)
+        try:
+            run_sql_file(engine, SQL_DIR / "00_ddl" / "03_create_staging_tables.sql", run_id)
+            for path in sorted((SQL_DIR / "02_staging").glob("*.sql")):
+                run_sql_file(engine, path, run_id)
 
-        run_sql_file(engine, SQL_DIR / "03_tests" / "00_create_qa_helpers.sql", run_id)
-        # Only the staging suite (05-09); warehouse suites are 10+ and run in
-        # run_warehouse.py, after the stars exist.
-        for path in sorted((SQL_DIR / "03_tests").glob("0[0-9]_dq_*.sql")):
-            run_sql_file(engine, path, run_id)
-    except Exception as exc:  # noqa: BLE001 - recorded, re-raised below
-        finish_run(engine, run_id, "failed", message=str(exc)[:900])
-        logger.exception("staging build failed")
-        raise
+            run_sql_file(engine, SQL_DIR / "03_tests" / "00_create_qa_helpers.sql", run_id)
+            # Only the staging suite (05-09); warehouse suites are 10+ and run in
+            # run_warehouse.py, after the stars exist.
+            for path in sorted((SQL_DIR / "03_tests").glob("0[0-9]_dq_*.sql")):
+                run_sql_file(engine, path, run_id)
+        except Exception as exc:  # noqa: BLE001 - recorded, re-raised below
+            finish_run(engine, run_id, "failed", message=str(exc)[:900])
+            logger.exception("staging build failed")
+            raise
 
-    elapsed = (datetime.now(timezone.utc) - started).total_seconds()
-    counts = table_counts(engine)
-    checks = load_checks(engine, run_id)
-    rejected = rejected_count(engine, run_id)
+        elapsed = (datetime.now(timezone.utc) - started).total_seconds()
+        counts = table_counts(engine, STAGING_TABLES, schema="stg")
+        checks = load_checks(engine, run_id)
+        rejected = rejected_count(engine, run_id)
 
-    blocking_fail = [c for c in checks if c["status"] == "FAIL" and c["severity"] == "blocking"]
-    total_rows = sum(counts.values())
+        blocking_fail = [c for c in checks if c["status"] == "FAIL" and c["severity"] == "blocking"]
+        total_rows = sum(counts.values())
 
-    raw = raw_counts(engine)
-    report = write_report(run_id, counts, raw, checks, rejected, elapsed)
-    finish_run(
-        engine,
-        run_id,
-        "failed" if blocking_fail else "succeeded",
-        rows_affected=total_rows,
-        message=f"{len(checks)} checks, {len(blocking_fail)} blocking failures",
-    )
+        raw = raw_counts(engine)
+        report = write_report(run_id, counts, raw, checks, rejected, elapsed)
+        finish_run(
+            engine,
+            run_id,
+            "failed" if blocking_fail else "succeeded",
+            rows_affected=total_rows,
+            message=f"{len(checks)} checks, {len(blocking_fail)} blocking failures",
+        )
+    finally:
+        engine.dispose()
 
     for t in STAGING_TABLES:
         logger.info("  stg.%-24s %10s rows", t, f"{counts[t]:,}")

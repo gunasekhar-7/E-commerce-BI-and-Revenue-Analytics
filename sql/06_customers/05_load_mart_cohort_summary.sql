@@ -48,7 +48,7 @@ SELECT b.cohort_month,
        m.m3,
        m.m6,
        m.m12,
-       'REAL',
+       'PROXY',
        false,
        nullif(current_setting('app.run_id', true), '')::uuid
 FROM base b

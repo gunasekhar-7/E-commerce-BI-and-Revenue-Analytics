@@ -2,13 +2,13 @@
 
 | Field | Value |
 |---|---|
-| Run ID | `250e8af1-af24-4318-9d0f-8d208d39b240` |
-| Generated | 2026-11-09 10:26:08 UTC |
+| Run ID | `b6940684-99ab-47a1-9d17-795d018b3445` |
+| Generated | 2026-11-11 19:07:18 UTC |
 | Assertions | 54 |
 | Passed | 53 |
 | Failed | 1 (0 blocking) |
 | Rows rejected to quarantine | 162 |
-| Staging build time | 56.3s |
+| Staging build time | 102.0s |
 
 **Verdict:** all blocking assertions passed. Staging is fit to build on.
 

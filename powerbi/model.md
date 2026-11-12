@@ -1,7 +1,7 @@
 # Semantic model specification (Power BI Desktop, Import mode)
 
 **Phase:** 8 · **Built from:** `mart.*`, `warehouse.*`, `funnel.*`
-**Companion files:** `powerbi/measures.dax` (36 measures), `mart.bi_reconciliation` (the gate)
+**Companion files:** `powerbi/measures.dax` (44 measures), `mart.bi_reconciliation` (the gate)
 
 > **Status note.** Power BI Desktop is not installed on the machine this project was
 > built on, so the model below is a **specification**, not an exported `.pbix`. The DAX
@@ -111,7 +111,7 @@ rather than showing a fall that is an artefact of the window.
 | Hierarchy | Levels |
 |---|---|
 | `Date Sales` | Year → Quarter → Month → Day |
-| `Category` | `Product[category_l1]` → `Product[category_code]` |
+| `Category` | `Product[category_l1]` → `Product[category_en]` |
 | `Cohort` | Cohort month → month index |
 | `Funnel stage` | `Funnel Stages[stage_order]` → `stage_label` |
 

@@ -10,7 +10,6 @@ rests on measured values rather than documented expectations.
 from __future__ import annotations
 
 import csv
-from pathlib import Path
 
 import pandas as pd
 

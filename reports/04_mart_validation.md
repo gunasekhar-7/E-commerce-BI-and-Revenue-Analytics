@@ -2,12 +2,12 @@
 
 | Field | Value |
 |---|---|
-| Run ID | `c404d065-e0a7-4662-afc5-478583d6646d` |
-| Generated | 2026-11-09 11:58:09 UTC |
+| Run ID | `8c5195c0-b396-45b8-b10d-36d33673526c` |
+| Generated | 2026-11-11 19:09:41 UTC |
 | Assertions | 27 |
 | Passed | 27 |
 | Failed | 0 (0 blocking) |
-| Build time | 5.7s |
+| Build time | 7.2s |
 
 **Verdict:** all blocking assertions passed; every mart total reconciles to the stars and every modelled row is badged.
 
@@ -40,7 +40,7 @@
 | Top-20% categories share (KPI-R-11) | 76.33% |
 | Cancelled/unavailable value share (KPI-R-06) | 0.65% |
 | Sellers ranked | 2,945 |
-| Max discount-band mix-shift distance (A-24) | 0.0753 |
+| Max discount-band mix-shift distance (A-24) | 0.0762 |
 | Modelled margin band (KPI-P-04) | central=35.00, high=25.00, low=45.00 |
 
 ## 3. Failed assertions

@@ -113,7 +113,7 @@ Every `RESOLVED` row cites the check ID in `reports/01_profiling_report.md`.
 
 | ID | Assumption | Rationale | Impact if wrong | Status | Evidence |
 |---|---|---|---|---|---|
-| A-24 | Discount-band comparisons are checked for category-mix shift first | Composition effects can reverse a band conclusion (Simpson's paradox) | A band may look profitable only via mix | **RESOLVED** | Phase 5: `mart.discount_band_summary.mix_shift_check` = total-variation distance between band and overall category mix; measured 0.0112–0.0753 across 5 bands, none above the 0.10 flag (`DQ-mart_mix-01`). Mechanism delivered and measured — it does not prove real promotional bands would be mix-neutral |
+| A-24 | Discount-band comparisons are checked for category-mix shift first | Composition effects can reverse a band conclusion (Simpson's paradox) | A band may look profitable only via mix | **RESOLVED** | Phase 5: `mart.discount_band_summary.mix_shift_check` = total-variation distance between band and overall category mix; measured 0.0112–0.0762 across 5 bands, none above the 0.10 flag (`DQ-mart_mix-01`). Mechanism delivered and measured — it does not prove real promotional bands would be mix-neutral |
 | A-25 | No causal claim about discounts, pricing, or installments | No experiment, variant, calendar, or randomisation | Causal language is unsupportable | DECIDED | — |
 | A-38 | Delivery timing vs review score is association, not cause | Confounders (region, category, seller) uncontrolled | "Late delivery causes bad reviews" overstates evidence | DECIDED | — |
 | A-39 | Concentration uses revenue, not order counts | Revenue concentration is the commercially meaningful measure | Concentration misstated | DECIDED | — |

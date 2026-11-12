@@ -8,12 +8,8 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import text
 
-from src.utils.db import get_engine
 
-engine = get_engine()
-
-
-def latest_staging_run():
+def latest_staging_run(engine):
     with engine.connect() as conn:
         return conn.execute(
             text(
@@ -24,14 +20,14 @@ def latest_staging_run():
 
 
 @pytest.fixture(scope="module")
-def run_id():
-    rid = latest_staging_run()
+def run_id(engine):
+    rid = latest_staging_run(engine)
     if rid is None:
         pytest.skip("no staging run recorded; run `python -m src.pipeline.run_staging` first")
     return rid
 
 
-def test_suite_is_large_enough(run_id):
+def test_suite_is_large_enough(engine, run_id):
     with engine.connect() as conn:
         n = conn.execute(
             text("SELECT count(*) FROM qa.check_results WHERE run_id = :r"),
@@ -40,7 +36,7 @@ def test_suite_is_large_enough(run_id):
     assert n >= 30, f"only {n} assertions ran; the Phase 3 gate requires 30+"
 
 
-def test_no_blocking_failures(run_id):
+def test_no_blocking_failures(engine, run_id):
     with engine.connect() as conn:
         failures = conn.execute(
             text(
@@ -62,7 +58,7 @@ def test_no_blocking_failures(run_id):
 EXPECTED_REJECTIONS = {("stg.events", "null user_session"): 162}
 
 
-def test_quarantine_matches_documented_disposition(run_id):
+def test_quarantine_matches_documented_disposition(engine, run_id):
     with engine.connect() as conn:
         rows = conn.execute(
             text(
@@ -89,14 +85,14 @@ def test_quarantine_matches_documented_disposition(run_id):
         ("sellers", "raw.olist_sellers"),
     ],
 )
-def test_volume_matches_raw(stg_table, raw_table):
+def test_volume_matches_raw(engine, stg_table, raw_table):
     with engine.connect() as conn:
         stg_n = conn.execute(text(f"SELECT count(*) FROM stg.{stg_table}")).scalar_one()
         raw_n = conn.execute(text(f"SELECT count(*) FROM {raw_table}")).scalar_one()
     assert stg_n == raw_n
 
 
-def test_key_tables_populated(run_id):
+def test_key_tables_populated(engine, run_id):
     """A silently empty derived table would pass every row-level assertion."""
     with engine.connect() as conn:
         counts = {

@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS warehouse.dim_date (
     is_weekend       BOOLEAN NOT NULL,
     year_month       TEXT NOT NULL,
     month_start_date DATE NOT NULL,
+    is_window_complete BOOLEAN NOT NULL DEFAULT false,
     provenance_tag   TEXT NOT NULL DEFAULT 'REAL'
                      CONSTRAINT ck_dim_date__provenance CHECK (provenance_tag IN ('REAL','PROXY','MODELLED','BLOCKED')),
     is_synthetic     BOOLEAN NOT NULL DEFAULT false
@@ -37,6 +38,7 @@ CREATE TABLE IF NOT EXISTS warehouse.dim_date (
 );
 COMMENT ON TABLE warehouse.dim_date IS
     'Grain: one row per calendar day, 2016-09..2021-02. Conformed across both stars.';
+ALTER TABLE warehouse.dim_date ADD COLUMN IF NOT EXISTS is_window_complete BOOLEAN NOT NULL DEFAULT false;
 
 -- ---------------------------------------------------------- dim_geography ----
 CREATE TABLE IF NOT EXISTS warehouse.dim_geography (

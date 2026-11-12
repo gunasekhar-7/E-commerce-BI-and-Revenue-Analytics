@@ -9,24 +9,35 @@
 
 TRUNCATE stg.order_items;
 
-WITH typed AS (
+WITH parsed AS (
     SELECT trim(order_id)                     AS order_id,
-           stg.safe_num(order_item_id)::int    AS order_item_id,
+           stg.safe_num(order_item_id)        AS order_item_id_num,
            trim(product_id)                   AS product_id,
            trim(seller_id)                    AS seller_id,
            stg.safe_ts(shipping_limit_date)   AS shipping_limit_at,
            stg.safe_num(price)                AS price,
-           stg.safe_num(freight_value)        AS freight_value,
-           CASE
-               WHEN stg.safe_num(price) IS NULL THEN 'unparseable price'
-               WHEN stg.safe_num(freight_value) IS NULL THEN 'unparseable freight_value'
-               WHEN stg.safe_num(price) < 0 THEN 'negative price'
-               WHEN stg.safe_num(freight_value) < 0 THEN 'negative freight_value'
-               WHEN trim(product_id) IS NULL OR trim(product_id) = '' THEN 'null product_id'
-               WHEN trim(seller_id) IS NULL OR trim(seller_id) = '' THEN 'null seller_id'
-               WHEN stg.safe_num(order_item_id) IS NULL THEN 'unparseable order_item_id'
-           END AS reject_reason
+           stg.safe_num(freight_value)        AS freight_value
     FROM raw.olist_order_items
+),
+typed AS (
+    SELECT order_id,
+           order_item_id_num::int             AS order_item_id,
+           product_id,
+           seller_id,
+           shipping_limit_at,
+           price,
+           freight_value,
+           CASE
+               WHEN order_id IS NULL OR order_id = '' THEN 'null order_id'
+               WHEN price IS NULL THEN 'unparseable price'
+               WHEN freight_value IS NULL THEN 'unparseable freight_value'
+               WHEN price < 0 THEN 'negative price'
+               WHEN freight_value < 0 THEN 'negative freight_value'
+               WHEN product_id IS NULL OR product_id = '' THEN 'null product_id'
+               WHEN seller_id IS NULL OR seller_id = '' THEN 'null seller_id'
+               WHEN order_item_id_num IS NULL THEN 'unparseable order_item_id'
+           END AS reject_reason
+    FROM parsed
 ),
 rejected AS (
     INSERT INTO qa.rejected_rows (source_table, reason, row_data, run_id)

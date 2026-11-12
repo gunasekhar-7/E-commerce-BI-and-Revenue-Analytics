@@ -20,7 +20,10 @@ from datetime import datetime, timezone
 from sqlalchemy import text
 
 from src.utils.config import REPORTS_DIR, SQL_DIR
-from src.utils.db import finish_run, get_engine, register_table, run_sql_file, start_run
+from src.utils.db import (
+    finish_run, format_qa_sections, get_engine, load_checks,
+    register_catalogue_entries, run_sql_file, start_run, table_counts,
+)
 from src.utils.logging_config import get_logger
 
 logger = get_logger(__name__)
@@ -54,34 +57,6 @@ CATALOGUE = [
      "one row (the snapshot)",
      "KPI-C-03..C-06, C-09 plus the A-13 F=1 measurement and the A-15 threshold applied."),
 ]
-
-
-def table_counts(engine) -> dict[str, int]:
-    with engine.connect() as conn:
-        return {
-            t: conn.execute(text(f"SELECT count(*) FROM {t}")).scalar_one()
-            for t in CUSTOMER_TABLES
-        }
-
-
-def load_checks(engine, run_id) -> list[dict]:
-    with engine.connect() as conn:
-        rows = conn.execute(
-            text(
-                "SELECT check_id, table_name, rule_type, severity, expected, actual, status "
-                "FROM qa.check_results WHERE run_id = :run_id ORDER BY check_id"
-            ),
-            {"run_id": run_id},
-        ).mappings().all()
-    return [dict(r) for r in rows]
-
-
-def register_catalogue(engine) -> None:
-    for schema, table, layer, prov, grain, note in CATALOGUE:
-        register_table(
-            engine, schema, table, layer, prov, grain,
-            source_file=None, built_by="src/pipeline/run_customers.py", note=note,
-        )
 
 
 def headline(engine) -> dict:
@@ -159,28 +134,7 @@ def write_report(run_id, counts, checks, elapsed, head) -> str:
     out.append(f"| Immature cohort cells (NULL by design) | {head['immature_cells']} |")
     out.append("")
 
-    if failed:
-        out.append("## 3. Failed assertions\n")
-        out.append("| Check | Table | Rule | Severity | Expected | Actual |")
-        out.append("|---|---|---|---|---|---|")
-        for c in failed:
-            out.append(
-                f"| `{c['check_id']}` | `{c['table_name']}` | {c['rule_type']} | "
-                f"**{c['severity']}** | {c['expected']} | {c['actual']} |"
-            )
-        out.append("")
-    else:
-        out.append("## 3. Failed assertions\n\nNone.\n")
-
-    out.append("## 4. All assertions\n")
-    out.append("| Check | Table | Rule | Severity | Expected | Actual | Status |")
-    out.append("|---|---|---|---|---|---|---|")
-    for c in checks:
-        out.append(
-            f"| `{c['check_id']}` | `{c['table_name']}` | {c['rule_type']} | "
-            f"{c['severity']} | {c['expected']} | {c['actual']} | {c['status']} |"
-        )
-    out.append("")
+    out.extend(format_qa_sections(checks, "3. Failed assertions", "4. All assertions"))
 
     out.append("## 5. Interpretation notes\n")
     out.append(
@@ -215,33 +169,36 @@ def main() -> int:
     logger.info("run %s started", run_id)
 
     try:
-        run_sql_file(engine, SQL_DIR / "00_ddl" / "06_create_customer_mart_tables.sql", run_id)
-        for path in sorted((SQL_DIR / "06_customers").glob("*.sql")):
-            run_sql_file(engine, path, run_id)
-        register_catalogue(engine)
-        # 17-18 only: 19_dq_funnel_marts asserts on mart.funnel_*, which run_funnel builds
-        # later. Owning it here made the stage fail on a database that had never run the
-        # funnel build, which is every fresh clone.
-        for path in sorted((SQL_DIR / "03_tests").glob("1[7-8]_dq_*.sql")):
-            run_sql_file(engine, path, run_id)
-    except Exception as exc:  # noqa: BLE001 - recorded, re-raised below
-        finish_run(engine, run_id, "failed", message=str(exc)[:900])
-        logger.exception("customer build failed")
-        raise
+        try:
+            run_sql_file(engine, SQL_DIR / "00_ddl" / "06_create_customer_mart_tables.sql", run_id)
+            for path in sorted((SQL_DIR / "06_customers").glob("*.sql")):
+                run_sql_file(engine, path, run_id)
+            register_catalogue_entries(engine, CATALOGUE, "src/pipeline/run_customers.py")
+            # 17-18 only: 19_dq_funnel_marts asserts on mart.funnel_*, which run_funnel builds
+            # later. Owning it here made the stage fail on a database that had never run the
+            # funnel build, which is every fresh clone.
+            for path in sorted((SQL_DIR / "03_tests").glob("1[7-8]_dq_*.sql")):
+                run_sql_file(engine, path, run_id)
+        except Exception as exc:  # noqa: BLE001 - recorded, re-raised below
+            finish_run(engine, run_id, "failed", message=str(exc)[:900])
+            logger.exception("customer build failed")
+            raise
 
-    elapsed = (datetime.now(timezone.utc) - started).total_seconds()
-    counts = table_counts(engine)
-    checks = load_checks(engine, run_id)
-    head = headline(engine)
-    blocking = [c for c in checks if c["status"] == "FAIL" and c["severity"] == "blocking"]
+        elapsed = (datetime.now(timezone.utc) - started).total_seconds()
+        counts = table_counts(engine, CUSTOMER_TABLES)
+        checks = load_checks(engine, run_id)
+        head = headline(engine)
+        blocking = [c for c in checks if c["status"] == "FAIL" and c["severity"] == "blocking"]
 
-    report = write_report(run_id, counts, checks, elapsed, head)
-    finish_run(
-        engine, run_id,
-        "failed" if blocking else "succeeded",
-        rows_affected=sum(counts.values()),
-        message=f"{len(checks)} checks, {len(blocking)} blocking failures",
-    )
+        report = write_report(run_id, counts, checks, elapsed, head)
+        finish_run(
+            engine, run_id,
+            "failed" if blocking else "succeeded",
+            rows_affected=sum(counts.values()),
+            message=f"{len(checks)} checks, {len(blocking)} blocking failures",
+        )
+    finally:
+        engine.dispose()
 
     for t in CUSTOMER_TABLES:
         logger.info("  %-32s %10s rows", t, f"{counts[t]:,}")

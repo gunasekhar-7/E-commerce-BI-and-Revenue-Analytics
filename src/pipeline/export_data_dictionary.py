@@ -39,33 +39,33 @@ LAYER_BLURB = {
 def main() -> int:
     engine = get_engine()
 
-    with engine.connect() as conn:
-        catalogue = conn.execute(text("""
-            SELECT schema_name, table_name, data_layer, provenance_tag,
-                   grain_description, note
-            FROM meta.table_catalogue
-        """)).all()
-        columns = conn.execute(text("""
-            SELECT table_schema, table_name, ordinal_position, column_name,
-                   data_type, is_nullable
-            FROM information_schema.columns
-            WHERE table_schema = ANY(:schemas)
-            ORDER BY table_schema, table_name, ordinal_position
-        """), {"schemas": LAYER_ORDER}).all()
-        # Exact counts: planner estimates read 0 for tables that were never ANALYZEd,
-        # and a dictionary that reports "0 rows" for a populated table is worse than
-        # no column at all.
-        counts = [
-            (schema, table, int(conn.execute(
-                text(f'SELECT count(*) FROM "{schema}"."{table}"')
-            ).scalar() or 0))
-            for schema, table in conn.execute(text("""
-                SELECT DISTINCT table_schema, table_name
+    try:
+        with engine.connect() as conn:
+            catalogue = conn.execute(text("""
+                SELECT schema_name, table_name, data_layer, provenance_tag,
+                       grain_description, note
+                FROM meta.table_catalogue
+            """)).all()
+            columns = conn.execute(text("""
+                SELECT table_schema, table_name, ordinal_position, column_name,
+                       data_type, is_nullable
                 FROM information_schema.columns
                 WHERE table_schema = ANY(:schemas)
-                ORDER BY 1, 2
+                ORDER BY table_schema, table_name, ordinal_position
             """), {"schemas": LAYER_ORDER}).all()
-        ]
+            counts = [
+                (schema, table, int(conn.execute(
+                    text(f'SELECT count(*) FROM "{schema}"."{table}"')
+                ).scalar() or 0))
+                for schema, table in conn.execute(text("""
+                    SELECT DISTINCT table_schema, table_name
+                    FROM information_schema.columns
+                    WHERE table_schema = ANY(:schemas)
+                    ORDER BY 1, 2
+                """), {"schemas": LAYER_ORDER}).all()
+            ]
+    finally:
+        engine.dispose()
 
     cat = {(r[0], r[1]): r for r in catalogue}
     row_counts = {(r[0], r[1]): int(r[2] or 0) for r in counts}
@@ -83,8 +83,7 @@ def main() -> int:
     lines.append(f"> Generated {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}.")
     lines.append("")
     lines.append(f"{len(by_table)} tables across {len({k[0] for k in by_table})} schemas. "
-                 "Row counts are planner estimates (`pg_stat_user_tables.n_live_tup`), "
-                 "not exact counts — exact reconciliation lives in `reports/`.")
+                 "Row counts are exact `COUNT(*)` measurements taken at export time.")
     lines.append("")
 
     for schema in LAYER_ORDER:
@@ -97,7 +96,7 @@ def main() -> int:
         lines.append("")
         lines.append(LAYER_BLURB.get(schema, ""))
         lines.append("")
-        lines.append("| Table | Grain | Provenance | Rows (est.) |")
+        lines.append("| Table | Grain | Provenance | Rows |")
         lines.append("|---|---|---|---:|")
         for key in tables:
             meta = cat.get(key)

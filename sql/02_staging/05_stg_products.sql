@@ -9,7 +9,8 @@
 TRUNCATE stg.products;
 
 WITH typed AS (
-    SELECT trim(p.product_id)                          AS product_id,
+    SELECT DISTINCT ON (trim(p.product_id))
+           trim(p.product_id)                          AS product_id,
            lower(trim(p.product_category_name))        AS category_pt_raw,
            stg.safe_num(p.product_weight_g)            AS weight_g_raw,
            stg.safe_num(p.product_length_cm)           AS length_raw,
@@ -19,6 +20,8 @@ WITH typed AS (
            stg.safe_num(p.product_name_lenght)         AS name_len_raw,
            stg.safe_num(p.product_description_lenght)  AS desc_len_raw
     FROM raw.olist_products p
+    WHERE p.product_id IS NOT NULL AND trim(p.product_id) <> ''
+    ORDER BY trim(p.product_id)
 )
 INSERT INTO stg.products
        (product_id, category_pt, category_en, is_category_unknown,
@@ -38,8 +41,4 @@ SELECT p.product_id,
        p.desc_len_raw::int
 FROM typed p
 LEFT JOIN stg.category_translation t
-       ON t.product_category_name = p.category_pt_raw
-WHERE p.product_id IS NOT NULL
-GROUP BY p.product_id, p.category_pt_raw, t.product_category_en,
-         p.weight_g_raw, p.length_raw, p.height_raw, p.width_raw,
-         p.photos_raw, p.name_len_raw, p.desc_len_raw;
+       ON t.product_category_name = p.category_pt_raw;

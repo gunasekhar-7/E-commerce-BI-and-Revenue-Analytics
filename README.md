@@ -11,18 +11,61 @@ judgement.
 
 ---
 
+## Business question
+
+> **Where does marketplace revenue concentrate across categories and regions, why doesn't repeat purchasing compound, where do pre-purchase shopping sessions drop off, and which profitability or discount questions cannot be answered honestly without missing cost and checkout feeds?**
+
+Every analytical SQL script and dashboard page maps to a persona-owned question (`EXEC`, `GROWTH`, `CAT`, `CRM`) in `docs/01_business_questions.md`.
+
+---
+
 ## The short version
 
 | | |
 |---|---|
 | Warehouse | `raw` → `stg` → `warehouse` (star A) / `funnel` (star B) → `mart` → Power BI |
 | Facts | order line, order, session, event — each grain proven by a test |
-| Tests | 65 pytest gates, every assertion also written to `qa.check_results` |
+| Tests | 77 pytest gates, every assertion also written to `qa.check_results` |
 | Traceability | 25 executive-report claims, each re-executed against its source query on every build |
-| BI | 33 tables, 11 relationships, 47 DAX measures, 16 reconciliations at zero variance |
+| BI | 33 tables, 11 relationships, 44 DAX measures, 18 reconciliations at zero variance |
 | Report | 1 page, 5 findings, 3 recommendations, 0 untraced numbers |
 
 Run `python -m src.pipeline.run_all` to rebuild every artefact from `data/raw`.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph SRC["1 · Public & Badged Sources"]
+        OL["Olist Marketplace (9 CSVs)<br/>2017-01 → 2018-08"]
+        RE["REES46 Event Log (.csv.gz)<br/>2020-09 → 2021-02"]
+        EXT["ext (Synthetic, Badged)<br/>product_cost · discount_register"]
+    end
+    subgraph ING["2 · Raw & Staging"]
+        RAW["raw.* (10 tables)<br/>immutable TEXT"]
+        STG["stg.* (11 tables)<br/>typed · deduped"]
+        QA["qa.check_results<br/>qa.rejected_rows"]
+    end
+    subgraph STARS["3 · Two Isolated Stars"]
+        WH["warehouse.* (Star A)<br/>3 facts · 7 dims"]
+        FN["funnel.* (Star B)<br/>2 facts · 1 dim"]
+    end
+    subgraph OUT["4 · Governance & BI"]
+        MRT["mart.* (26 tables)<br/>REAL · PROXY · MODELLED"]
+        PBI["powerbi/<br/>44 DAX measures · 18 reconciliations"]
+        RPT["reports/08_executive_report.md<br/>25 verified [C-xx] claims"]
+    end
+    OL --> RAW --> STG --> WH --> MRT --> PBI
+    RE --> RAW
+    EXT --> MRT
+    STG --> FN --> MRT
+    STG --> QA
+    WH --> QA
+    FN --> QA
+    MRT --> RPT
+```
 
 ---
 
@@ -73,7 +116,13 @@ python -m venv .venv
 ```
 
 `run_all` is idempotent: it recreates schemas, reloads, rebuilds every mart and rewrites every
-report. A full run takes a few minutes on a laptop.
+report.
+
+### Measured pipeline telemetry (full rebuild)
+
+- **Rows processed:** `2,436,051` raw rows across 10 source tables → `1,563,469` staged rows → `1,895,917` star-schema rows (`467,755` `warehouse` + `1,428,162` `funnel`) → `97,625` mart rows
+- **Quarantine & DQ error rate:** `162` malformed events routed to `qa.rejected_rows` (`0.0066%` of raw rows: `null user_session` in REES46); `145 / 146` SQL DQ checks pass (`0` blocking failures; `1` non-blocking source warning `DQ-pay-04`)
+- **Runtime & verification:** `319.1s` end-to-end across all `9` stages, `18 / 18` DAX-to-SQL semantic reconciliations at zero variance, `25 / 25` report claims verified, `77 / 77` pytest checks passing
 
 Single stages, if you want them:
 
@@ -98,7 +147,7 @@ Full detail with claim ids: **`reports/08_executive_report.md`**.
 | Finding | Evidence |
 |---|---|
 | Revenue is concentrated but not top-heavy — the top 20% of categories hold 76.33% of item revenue while the leader holds 9.33% | [C-05] [C-06] |
-| São Paulo and Rio de Janeiro get measurably different service: 4.40% vs 11.66% late delivery, on 38.36% vs 13.29% of revenue | [C-07]–[C-10] |
+| São Paulo and Rio de Janeiro get measurably different service: 4.50% vs 12.15% late delivery, on 38.36% vs 13.29% of revenue | [C-07]–[C-10] |
 | The customer base does not compound: 3.00% repeat rate, 1.03 orders per customer, 97.00% single-purchase customers | [C-11]–[C-13] |
 | Margin is a scenario, not an observation — a 25.0%–45.0% band with a 35.0% central case, because no cost field exists | [C-17]–[C-19] |
 | In the funnel the leak is post-cart: 8.451% of view sessions add to cart and 58.987% of those purchase | [C-21] [C-22] |
@@ -135,7 +184,7 @@ No causal claim is made about discounts anywhere in the stack:
 docs/         charter, KPI dictionary, assumptions log, method docs, ADRs, interview pack
 sql/          DDL, raw, staging, tests, warehouse, marts, customers, funnel, semantic, insights
 src/          ingest, pipeline runners, profiling, utilities
-tests/        pytest gates for every layer (65)
+tests/        pytest gates for every layer (77)
 reports/      validation and analysis reports, executive report, clean-clone log
 powerbi/      model documentation and DAX measures (text; no binary .pbix committed)
 data/         documented sources + checksum manifest (data files are not committed)

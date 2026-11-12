@@ -87,3 +87,12 @@ WITH m AS (
 SELECT qa.record('DQ-cohort-07', 'mart.cohort_summary', 'reconciliation', 'blocking',
                  'm1/m12 in the summary equal the grid values, NULLs included',
                  m.bad || ' mismatches', m.bad = 0) FROM m;
+
+-- 8. Acquisition-proxy tables must declare PROXY at row level too.
+WITH m AS (
+    SELECT (SELECT count(*) FROM mart.cohort_retention WHERE provenance_tag <> 'PROXY')
+         + (SELECT count(*) FROM mart.cohort_summary   WHERE provenance_tag <> 'PROXY') AS bad
+)
+SELECT qa.record('DQ-cohort-08', 'mart.cohort_retention', 'governance', 'blocking',
+                 'cohort marts carry PROXY provenance_tag on every row (DR-08)',
+                 m.bad || ' rows mislabelled', m.bad = 0) FROM m;

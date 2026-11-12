@@ -2,12 +2,12 @@
 
 | Field | Value |
 |---|---|
-| Run ID | `5f44ba83-2862-4682-802b-0ef605a428d3` |
-| Generated | 2026-11-09 11:40:36 UTC |
+| Run ID | `5cd3a376-30d0-4e22-84fd-43187e1c1c5d` |
+| Generated | 2026-11-11 19:09:34 UTC |
 | Assertions | 31 |
 | Passed | 31 |
 | Failed | 0 (0 blocking) |
-| Build time | 114.5s |
+| Build time | 135.6s |
 
 **Verdict:** all blocking assertions passed. The stars are fit to build marts on.
 

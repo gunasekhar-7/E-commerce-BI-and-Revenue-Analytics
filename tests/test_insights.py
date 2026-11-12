@@ -7,20 +7,17 @@ from __future__ import annotations
 
 import re
 
-import pytest
 from sqlalchemy import text
 
 from src.pipeline.run_insights import untraced_blocks
 from src.utils.config import PROJECT_ROOT, REPORTS_DIR
-from src.utils.db import get_engine
 
-engine = get_engine()
 REPORT = REPORTS_DIR / "08_executive_report.md"
 LIMITS = REPORTS_DIR / "09_data_limitations.md"
 MARKER = re.compile(r"\[C-(\d{2})\]")
 
 
-def claims() -> dict[str, dict]:
+def claims(engine) -> dict[str, dict]:
     with engine.connect() as conn:
         rows = conn.execute(
             text(
@@ -32,9 +29,9 @@ def claims() -> dict[str, dict]:
     return {r["claim_id"]: dict(r) for r in rows}
 
 
-def test_every_claim_reproduces_from_its_own_query():
+def test_every_claim_reproduces_from_its_own_query(engine):
     bad = []
-    for cid, c in claims().items():
+    for cid, c in claims(engine).items():
         with engine.connect() as conn:
             actual = conn.execute(text(c["source_sql"])).scalar()
         if actual is None or abs(float(actual) - float(c["value"])) > 0.005:
@@ -42,13 +39,13 @@ def test_every_claim_reproduces_from_its_own_query():
     assert bad == []
 
 
-def test_every_claim_status_is_pass():
-    assert all(c["status"] == "PASS" for c in claims().values())
+def test_every_claim_status_is_pass(engine):
+    assert all(c["status"] == "PASS" for c in claims(engine).values())
 
 
-def test_every_cited_object_exists():
+def test_every_cited_object_exists(engine):
     missing = []
-    for cid, c in claims().items():
+    for cid, c in claims(engine).items():
         with engine.connect() as conn:
             n = conn.execute(
                 text(
@@ -62,8 +59,8 @@ def test_every_cited_object_exists():
     assert missing == []
 
 
-def test_every_cited_file_exists():
-    missing = [cid for cid, c in claims().items() if not (PROJECT_ROOT / c["source_file"]).exists()]
+def test_every_cited_file_exists(engine):
+    missing = [cid for cid, c in claims(engine).items() if not (PROJECT_ROOT / c["source_file"]).exists()]
     assert missing == []
 
 
@@ -86,8 +83,8 @@ def test_the_traceability_checker_actually_rejects_untraced_numbers(tmp_path):
     assert "15,373,120.01" in flagged[0]
 
 
-def test_every_marker_resolves_and_every_claim_is_used():
-    known = set(claims())
+def test_every_marker_resolves_and_every_claim_is_used(engine):
+    known = set(claims(engine))
     used: set[str] = set()
     for path in (REPORT, LIMITS):
         used.update(f"C-{m}" for m in MARKER.findall(path.read_text(encoding="utf-8")))
@@ -102,7 +99,7 @@ def test_report_has_at_most_five_findings_and_three_recommendations():
     assert recs.count("\n- ") == 3
 
 
-def test_blocked_claims_are_marked_blocked_not_zero():
-    blocked = [c for c in claims().values() if c["provenance"] == "BLOCKED"]
+def test_blocked_claims_are_marked_blocked_not_zero(engine):
+    blocked = [c for c in claims(engine).values() if c["provenance"] == "BLOCKED"]
     assert blocked, "the blocked KPIs must appear in the register"
     assert all(c["status"] == "PASS" for c in blocked)

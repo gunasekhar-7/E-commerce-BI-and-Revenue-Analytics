@@ -3,9 +3,9 @@
 > **Generated** by `python -m src.pipeline.export_data_dictionary` from
 > `information_schema` and `meta.table_catalogue`. Do not edit by hand:
 > a hand-maintained dictionary drifts from the schema, this one cannot.
-> Generated 2026-11-10 17:53 UTC.
+> Generated 2026-11-11 19:11 UTC.
 
-67 tables across 8 schemas. Row counts are planner estimates (`pg_stat_user_tables.n_live_tup`), not exact counts — exact reconciliation lives in `reports/`.
+67 tables across 8 schemas. Row counts are exact `COUNT(*)` measurements taken at export time.
 
 ---
 
@@ -13,7 +13,7 @@
 
 Immutable landing tables, all columns TEXT. Types are parsed in `stg` so a bad cast is visible rather than silently truncated.
 
-| Table | Grain | Provenance | Rows (est.) |
+| Table | Grain | Provenance | Rows |
 |---|---|---|---:|
 | `olist_category_translation` | one row per category label | REAL | 71 |
 | `olist_customers` | one row per order-scoped customer_id | REAL | 99,441 |
@@ -183,7 +183,7 @@ Immutable landing tables, all columns TEXT. Types are parsed in `stg` so a bad c
 
 Typed, deduplicated, conformed. Every analysis reads from here or above, never from `raw`.
 
-| Table | Grain | Provenance | Rows (est.) |
+| Table | Grain | Provenance | Rows |
 |---|---|---|---:|
 | `category_translation` | — | — | 71 |
 | `customers` | — | — | 99,441 |
@@ -343,7 +343,7 @@ Typed, deduplicated, conformed. Every analysis reads from here or above, never f
 
 Star schema A — Olist transactional. Facts at declared grain; conformed dimensions including a shared calendar.
 
-| Table | Grain | Provenance | Rows (est.) |
+| Table | Grain | Provenance | Rows |
 |---|---|---|---:|
 | `dim_customer` | one row per customer_unique_id (96,096) | REAL | 96,096 |
 | `dim_date` | one row per calendar day, 2016-09..2021-02 | REAL | 1,639 |
@@ -397,6 +397,7 @@ Star schema A — Olist transactional. Facts at declared grain; conformed dimens
 | 15 | `is_synthetic` | boolean | no |
 | 16 | `load_run_id` | uuid | yes |
 | 17 | `loaded_at` | timestamp with time zone | no |
+| 18 | `is_window_complete` | boolean | no |
 
 ### `warehouse.dim_geography`
 
@@ -559,7 +560,7 @@ Star schema A — Olist transactional. Facts at declared grain; conformed dimens
 
 Star schema B — REES46 behavioural. Separate retailer, separate period, separate date dimension. Never joined to `warehouse`.
 
-| Table | Grain | Provenance | Rows (est.) |
+| Table | Grain | Provenance | Rows |
 |---|---|---|---:|
 | `dim_product` | one row per REES46 product observed in events | REAL | 53,452 |
 | `fact_funnel_events` | one deduplicated event (884,312) | REAL | 884,312 |
@@ -634,7 +635,7 @@ Star schema B — REES46 behavioural. Separate retailer, separate period, separa
 
 Synthetic extension, badged. Every row carries `is_synthetic = true`; nothing here is an observation.
 
-| Table | Grain | Provenance | Rows (est.) |
+| Table | Grain | Provenance | Rows |
 |---|---|---|---:|
 | `discount_register` | one row per order line (112,650) | MODELLED | 112,650 |
 | `product_cost` | one row per (category_pt, scenario) | MODELLED | 222 |
@@ -672,9 +673,9 @@ Synthetic extension, badged. Every row carries `is_synthetic = true`; nothing he
 
 The only contract BI sees: revenue, profitability, discount, cohorts, retention, RFM, funnel, reconciliation.
 
-| Table | Grain | Provenance | Rows (est.) |
+| Table | Grain | Provenance | Rows |
 |---|---|---|---:|
-| `bi_reconciliation` | one row per semantic-layer measure | REAL | 16 |
+| `bi_reconciliation` | one row per semantic-layer measure | REAL | 18 |
 | `cohort_retention` | cohort month x month index 0..12 | PROXY | 260 |
 | `cohort_summary` | one row per acquisition-proxy cohort month | PROXY | 20 |
 | `customer_monthly` | one row per month in the window | REAL | 20 |
@@ -1265,10 +1266,10 @@ The only contract BI sees: revenue, profitability, discount, cohorts, retention,
 
 Assertion results. Every gate in the stack writes here, so a regression has a timestamp.
 
-| Table | Grain | Provenance | Rows (est.) |
+| Table | Grain | Provenance | Rows |
 |---|---|---|---:|
-| `check_results` | — | — | 566 |
-| `rejected_rows` | — | — | 810 |
+| `check_results` | — | — | 712 |
+| `rejected_rows` | — | — | 972 |
 
 ### `qa.check_results`
 
@@ -1302,10 +1303,10 @@ Assertion results. Every gate in the stack writes here, so a regression has a ti
 
 Governance: pipeline runs, table catalogue, analysis parameters.
 
-| Table | Grain | Provenance | Rows (est.) |
+| Table | Grain | Provenance | Rows |
 |---|---|---|---:|
 | `parameters` | — | — | 4 |
-| `pipeline_runs` | — | — | 65 |
+| `pipeline_runs` | — | — | 84 |
 | `table_catalogue` | — | — | 51 |
 
 ### `meta.parameters`

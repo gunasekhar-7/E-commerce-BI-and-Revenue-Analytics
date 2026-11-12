@@ -14,16 +14,16 @@ rather than the fix.
 | Fact grain proven by test | 3 declarations | order line, order, session, event — each has a uniqueness gate | met |
 | Automated DQ assertions | ≥30 | 566 rows in `qa.check_results` across all runs; 554 pass | met |
 | Analytical SQL with business header | ≥18 files | 33 files carry a `-- Business:` header (81 SQL files total) | met |
-| Mart totals reconciled to stg | 100%, exact | 16/16 at zero variance, max \|variance\| 0.0000 | met |
+| Mart totals reconciled to stg | 100%, exact | 18/18 at zero variance, max \|variance\| 0.0000 | met |
 | Dashboard pages | 6 | 6, documented in `docs/14_dashboard_guide.md` | met (documented, not rendered) |
-| Governed DAX measures | ~30 | 47 measures, 33 tables, 11 relationships | met |
-| DAX-to-SQL reconciliations | ≥12 at zero variance | 16 at zero variance | met (SQL side executed; DAX side not executed — A-60) |
+| Governed DAX measures | ~30 | 44 measures, 33 tables, 11 relationships | met |
+| DAX-to-SQL reconciliations | ≥12 at zero variance | 18 at zero variance | met (SQL side executed; DAX side not executed — A-60) |
 | Executive report | 1 page, ≤5 findings, 3 recommendations | 5 findings, 3 recommendations, 25 claims | met |
 | Clean-clone reproduction | 1, logged | see `reports/11_clean_clone_log.md` | met |
 | Unbadged modelled claims | 0 | 0; `is_synthetic` constraint + badge audit | met |
 | Causal claims about discounts | 0 | 0; `docs/11_causality_statement.md` | met |
 
-**Where the table overstates things:** "6 dashboard pages" and "47 DAX measures" are documented
+**Where the table overstates things:** "6 dashboard pages" and "44 DAX measures" are documented
 artefacts, not a rendered report. There is no `.pbix` in this repository, because Power BI Desktop
 is not installed on the machine that built it. A reviewer should read the model documentation as a
 design, not as a screenshot of a working dashboard.

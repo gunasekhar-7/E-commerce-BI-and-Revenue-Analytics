@@ -2,12 +2,12 @@
 
 | Field | Value |
 |---|---|
-| Run ID | `fb1ce29b-dfcc-4b44-8fc0-ec1a94c9a0e3` |
-| Generated | 2026-11-09 12:15:14 UTC |
+| Run ID | `1862abdc-86f6-4afd-a15c-ba8abb106d4c` |
+| Generated | 2026-11-11 19:09:45 UTC |
 | Snapshot (A-12) | 2018-10-18 |
 | Window | 2017-01-01 → 2018-08-31 |
-| Assertions | 17 |
-| Passed | 17 |
+| Assertions | 18 |
+| Passed | 18 |
 | Failed | 0 (0 blocking) |
 | Build time | 4.0s |
 
@@ -58,6 +58,7 @@ None.
 | `DQ-cohort-05` | `mart.cohort_retention` | range | blocking | retention between 0 and 100 | 0 out of range | PASS |
 | `DQ-cohort-06` | `mart.cohort_retention` | business_rule | blocking | sub-30 cohorts flagged rather than deleted (A-15) | 0 rows mislabelled | PASS |
 | `DQ-cohort-07` | `mart.cohort_summary` | reconciliation | blocking | m1/m12 in the summary equal the grid values, NULLs included | 0 mismatches | PASS |
+| `DQ-cohort-08` | `mart.cohort_retention` | governance | blocking | cohort marts carry PROXY provenance_tag on every row (DR-08) | 0 rows mislabelled | PASS |
 | `DQ-cust_monthly-01` | `mart.customer_monthly` | reconciliation | blocking | new customers are counted exactly once across months (C-01) | 93104/93104 new; 94930 active slots | PASS |
 | `DQ-cust_rfm-01` | `mart.customer_rfm` | completeness | blocking | one row per customer with a delivered order in the window | 93104 vs 93104 | PASS |
 | `DQ-cust_rfm-02` | `mart.customer_rfm` | business_rule | blocking | NTILE(5) produces buckets 1..5 in R, F and M | R 1-5, F 1-5, M 1-5 | PASS |

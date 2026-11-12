@@ -15,8 +15,8 @@ Delivered net revenue was 15,373,120.01 over a window of 20 months [C-01][C-02],
 
 ### Two — the two biggest states do not get the same service
 
-Sao Paulo is 38.36% of net revenue [C-07] with a 4.40% late-delivery rate [C-08]. Rio de
-Janeiro is 13.29% of revenue [C-09] with an 11.66% late rate [C-10] — nearly three times
+Sao Paulo is 38.36% of net revenue [C-07] with a 4.50% late-delivery rate [C-08]. Rio de
+Janeiro is 13.29% of revenue [C-09] with a 12.15% late rate [C-10] — nearly three times
 the delay on less than half the revenue.
 
 ### Three — the customer base does not compound
@@ -44,7 +44,7 @@ user level [C-24].
   one-time buyers [C-13], retention spend targets a base that barely exists; the second
   order window is the only measurable one [C-14].
 - **Fix delivery in Rio de Janeiro before scaling spend there.** The state carries 13.29%
-  of revenue [C-09] at an 11.66% late rate [C-10] against 4.40% in Sao Paulo [C-08]; this
+  of revenue [C-09] at a 12.15% late rate [C-10] against 4.50% in Sao Paulo [C-08]; this
   is a service gap on revenue already being won.
 - **Commission two data feeds: COGS and checkout/removal events.** Two KPIs are blocked
   today [C-25]; a cost feed turns margin from a range into a measurement, and checkout plus

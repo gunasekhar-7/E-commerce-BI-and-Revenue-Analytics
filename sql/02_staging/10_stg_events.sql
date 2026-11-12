@@ -11,24 +11,28 @@
 
 TRUNCATE stg.events;
 
-WITH typed AS (
+WITH parsed AS (
     SELECT stg.safe_ts(replace(event_time, ' UTC', ''))  AS event_ts,
            lower(trim(event_type))                       AS event_type,
            trim(product_id)                              AS product_id,
            trim(category_id)                             AS category_id,
-           nullif(trim(category_code), '')                AS category_code,
-           nullif(lower(trim(brand)), '')                 AS brand,
+           nullif(trim(category_code), '')               AS category_code,
+           nullif(lower(trim(brand)), '')                AS brand,
            stg.safe_num(price)                           AS price,
            trim(user_id)                                 AS user_id,
-           trim(user_session)                            AS user_session,
-           CASE
-               WHEN stg.safe_ts(replace(event_time, ' UTC', '')) IS NULL THEN 'unparseable event_time'
-               WHEN lower(trim(event_type)) NOT IN ('view','cart','purchase') THEN 'unknown event_type'
-               WHEN user_id IS NULL OR trim(user_id) = '' THEN 'null user_id'
-               WHEN user_session IS NULL OR trim(user_session) = '' THEN 'null user_session'
-               WHEN stg.safe_num(price) < 0 THEN 'negative price'
-           END AS reject_reason
+           trim(user_session)                            AS user_session
     FROM raw.rees46_events
+),
+typed AS (
+    SELECT *,
+           CASE
+               WHEN event_ts IS NULL THEN 'unparseable event_time'
+               WHEN event_type NOT IN ('view','cart','purchase') THEN 'unknown event_type'
+               WHEN user_id IS NULL OR user_id = '' THEN 'null user_id'
+               WHEN user_session IS NULL OR user_session = '' THEN 'null user_session'
+               WHEN price < 0 THEN 'negative price'
+           END AS reject_reason
+    FROM parsed
 ),
 deduped AS (
     SELECT DISTINCT ON (user_id, user_session, product_id, event_type, event_ts) *

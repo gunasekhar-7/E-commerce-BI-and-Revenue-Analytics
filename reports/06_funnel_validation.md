@@ -2,13 +2,13 @@
 
 | Field | Value |
 |---|---|
-| Run ID | `0fc65481-808b-4110-a878-cf40cf01eaf7` |
-| Generated | 2026-11-10 17:19:46 UTC |
+| Run ID | `64a642c9-25d6-421f-8de0-2555e5cc4fdd` |
+| Generated | 2026-11-11 19:09:57 UTC |
 | Observation window (A-44) | 2020-09-24 → 2021-02-28 |
 | Assertions | 16 |
 | Passed | 16 |
 | Failed | 0 (0 blocking) |
-| Build time | 13.7s |
+| Build time | 11.7s |
 
 **Verdict:** all blocking assertions passed; stage counts reconcile to the event star, monotonicity and the one-session-one-user precondition hold, and no object reference crosses the two subject areas.
 

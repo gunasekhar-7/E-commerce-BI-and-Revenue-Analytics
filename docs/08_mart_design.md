@@ -134,13 +134,13 @@ Read back from the marts after the build (window 2017-01 → 2018-08):
 | AOV (R-08) | 159.79 weighted (15,373,120.01 / 96,211); unweighted mean of the 20 monthly AOVs 160.63; monthly AOV drifts 169.98 → 155.17 |
 | Largest category | Health Beauty, 9.33% of item revenue |
 | Top-20% categories (15 of 74) | **76.33%** of item revenue |
-| Largest state | SP, 38.36% of item revenue; late delivery 4.40% |
-| RJ | 13.29% of revenue; late delivery 11.66% |
+| Largest state | SP, 38.36% of item revenue; late delivery 4.50% |
+| RJ | 13.29% of revenue; late delivery 12.15% |
 | Cancelled/unavailable value (R-06) | 0.65% (in-flight statuses a further ~2.0%) |
 | Sellers with delivered revenue | 2,945; largest is 1.72% of revenue |
 | Installment AOV (D-07) | 120.21 (1x) → 135.40 (2–3) → 181.83 (4–6) → 332.82 (7–12) → 414.31 (13+) |
 | Modelled margin (P-04) | 45.00% / 35.00% / 25.00% under low / central / high cost |
-| Max discount-band mix shift (A-24) | 0.0753 (< 0.10 threshold, no flag raised) |
+| Max discount-band mix shift (A-24) | 0.0762 (< 0.10 threshold, no flag raised) |
 
 Two properties are worth naming because they are structural, not incidental:
 
@@ -191,7 +191,7 @@ The charter's risk table requires a badge audit in Phase 5. It is enforced twice
 `mart.discount_band_summary.mix_shift_check` is the total-variation distance between a
 band's category revenue mix and the overall mix: 0 = identical composition, 1 = disjoint.
 
-Measured 0.0112 → 0.0753 across the five bands, all below the 0.10 flag. Interpretation:
+Measured 0.0112 → 0.0762 across the five bands, all below the 0.10 flag. Interpretation:
 the modelled bands are compositionally similar, so a band-level comparison in Phase 9
 would not be confounded by category mix — **for this register**. A-24 is therefore
 `RESOLVED` as a *mechanism delivered and measured*, not as evidence that real

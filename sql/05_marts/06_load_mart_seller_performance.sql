@@ -30,9 +30,7 @@ lines AS (
            count(DISTINCT f.order_id)                       AS order_count,
            sum(f.price)::numeric(14,2)                      AS item_revenue,
            sum(f.price + f.freight_value)::numeric(14,2)    AS net_revenue,
-           avg(f.price)::numeric(12,2)                      AS avg_line_value,
-           avg(f.delivery_days)::numeric(6,2)               AS avg_delivery_days,
-           avg(CASE WHEN f.is_late_delivery THEN 1 ELSE 0 END)::numeric(6,4) * 100 AS late_delivery_pct
+           avg(f.price)::numeric(12,2)                      AS avg_line_value
     FROM warehouse.fact_sales f
     JOIN warehouse.dim_order_status s ON s.status_sk = f.status_sk
     JOIN warehouse.dim_date d ON d.date_key = f.purchase_date_key
@@ -43,13 +41,25 @@ lines AS (
 ),
 seller_orders AS (
     -- 1:N seller -> order (a seller can ship several lines of one order)
-    SELECT DISTINCT f.seller_sk, f.order_id
+    SELECT f.seller_sk,
+           f.order_id,
+           max(f.delivery_days)         AS delivery_days,
+           bool_or(f.is_late_delivery)  AS is_late_delivery
     FROM warehouse.fact_sales f
     JOIN warehouse.dim_order_status s ON s.status_sk = f.status_sk
     JOIN warehouse.dim_date d ON d.date_key = f.purchase_date_key
     CROSS JOIN p
     WHERE s.is_realised
       AND d.full_date BETWEEN p.d0 AND p.d1
+    GROUP BY f.seller_sk, f.order_id
+),
+seller_delivery AS (
+    SELECT seller_sk,
+           avg(delivery_days)::numeric(6,2) AS avg_delivery_days,
+           round(count(*) FILTER (WHERE is_late_delivery) * 100.0
+                 / NULLIF(count(*) FILTER (WHERE is_late_delivery IS NOT NULL), 0), 2)::numeric(6,2) AS late_delivery_pct
+    FROM seller_orders
+    GROUP BY seller_sk
 ),
 order_reviews AS (
     -- 1:N order -> review; collapse to one score per order first
@@ -76,8 +86,8 @@ SELECT sl.seller_id,
        row_number() OVER (ORDER BY l.item_revenue DESC, sl.seller_id)                 AS revenue_rank,
        (l.item_revenue / NULLIF(sum(l.item_revenue) OVER (), 0) * 100)::numeric(6,2) AS revenue_share_pct,
        l.avg_line_value,
-       l.avg_delivery_days,
-       l.late_delivery_pct::numeric(6,2),
+       sd.avg_delivery_days,
+       sd.late_delivery_pct,
        sc.avg_review_score,
        coalesce(sc.review_count, 0),
        'REAL',
@@ -85,5 +95,6 @@ SELECT sl.seller_id,
        nullif(current_setting('app.run_id', true), '')::uuid
 FROM lines l
 JOIN warehouse.dim_seller sl ON sl.seller_sk = l.seller_sk
+JOIN seller_delivery sd ON sd.seller_sk = l.seller_sk
 LEFT JOIN scores sc ON sc.seller_sk = l.seller_sk
 ORDER BY l.item_revenue DESC, sl.seller_id;

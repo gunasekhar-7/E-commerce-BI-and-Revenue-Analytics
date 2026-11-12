@@ -9,12 +9,44 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import text
 
-from src.utils.db import get_engine
 
-engine = get_engine()
+@pytest.fixture(scope="module")
+def run_id(engine):
+    with engine.connect() as conn:
+        row = conn.execute(
+            text(
+                "SELECT run_id, status FROM meta.pipeline_runs WHERE stage = 'funnel' "
+                "ORDER BY started_at DESC LIMIT 1"
+            )
+        ).mappings().one_or_none()
+    if row is None:
+        pytest.skip("no funnel run recorded; run `python -m src.pipeline.run_funnel` first")
+    assert row["status"] == "succeeded", f"latest funnel run status is {row['status']!r}"
+    return row["run_id"]
 
 
-def test_stage_counts_equal_the_event_star():
+def test_no_blocking_failures(engine, run_id):
+    with engine.connect() as conn:
+        total = conn.execute(
+            text("SELECT count(*) FROM qa.check_results WHERE run_id = :r"),
+            {"r": run_id},
+        ).scalar_one()
+        failures = conn.execute(
+            text(
+                "SELECT check_id, table_name, expected, actual FROM qa.check_results "
+                "WHERE run_id = :r AND status = 'FAIL' AND severity = 'blocking' "
+                "ORDER BY check_id"
+            ),
+            {"r": run_id},
+        ).mappings().all()
+    assert total > 0, "funnel run wrote 0 DQ assertions"
+    assert not failures, "blocking assertions failed: " + "; ".join(
+        f"{f['check_id']} ({f['table_name']}): expected {f['expected']}, got {f['actual']}"
+        for f in failures
+    )
+
+
+def test_stage_counts_equal_the_event_star(engine):
     with engine.connect() as conn:
         row = conn.execute(
             text(
@@ -33,7 +65,7 @@ def test_stage_counts_equal_the_event_star():
     )
 
 
-def test_funnel_is_monotone():
+def test_funnel_is_monotone(engine):
     with engine.connect() as conn:
         row = conn.execute(
             text(
@@ -44,7 +76,7 @@ def test_funnel_is_monotone():
     assert row["session_count"] >= row["view_sessions"] >= row["cart_sessions"] >= row["purchase_sessions"]
 
 
-def test_view_stage_is_not_assumed_to_be_all_sessions():
+def test_view_stage_is_not_assumed_to_be_all_sessions(engine):
     """F5/A-54: 2,038 sessions have no view, so a 100% view rate would be a bug."""
     with engine.connect() as conn:
         row = conn.execute(
@@ -62,7 +94,7 @@ def test_view_stage_is_not_assumed_to_be_all_sessions():
     assert 0 < row["view_rate_pct"] < 100
 
 
-def test_daily_and_depth_grains_reconcile_to_the_scorecard():
+def test_daily_and_depth_grains_reconcile_to_the_scorecard(engine):
     with engine.connect() as conn:
         row = conn.execute(
             text(
@@ -77,7 +109,7 @@ def test_daily_and_depth_grains_reconcile_to_the_scorecard():
     assert row["depth"] == row["total"]
 
 
-def test_user_type_split_partitions_sessions():
+def test_user_type_split_partitions_sessions(engine):
     """Two types plus the 214 multi-user sessions excluded by design (A-56)."""
     with engine.connect() as conn:
         row = conn.execute(
@@ -96,7 +128,7 @@ def test_user_type_split_partitions_sessions():
     assert row["split"] + row["excluded"] == row["total"]
 
 
-def test_no_funnel_object_references_a_warehouse_fact():
+def test_no_funnel_object_references_a_warehouse_fact(engine):
     """ADR-0001 as a catalogue fact, not a convention."""
     with engine.connect() as conn:
         violations = conn.execute(
@@ -118,7 +150,7 @@ def test_no_funnel_object_references_a_warehouse_fact():
     assert violations == 0
 
 
-def test_funnel_marts_carry_no_money_columns():
+def test_funnel_marts_carry_no_money_columns(engine):
     with engine.connect() as conn:
         cols = conn.execute(
             text(
@@ -133,7 +165,7 @@ def test_funnel_marts_carry_no_money_columns():
     assert cols == []
 
 
-def test_blocked_kpis_are_named_not_zeroed():
+def test_blocked_kpis_are_named_not_zeroed(engine):
     with engine.connect() as conn:
         row = conn.execute(
             text("SELECT stage_count, blocked_kpis FROM mart.funnel_summary")
@@ -143,7 +175,7 @@ def test_blocked_kpis_are_named_not_zeroed():
     assert "KPI-F-09" in row["blocked_kpis"]
 
 
-def test_price_bands_partition_priced_sessions():
+def test_price_bands_partition_priced_sessions(engine):
     with engine.connect() as conn:
         row = conn.execute(
             text(

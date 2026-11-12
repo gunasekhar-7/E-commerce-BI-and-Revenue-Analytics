@@ -25,34 +25,36 @@ DDL_FILES = [
 
 def main() -> int:
     engine = get_engine()
+    try:
+        with engine.connect() as conn:
+            version = conn.execute(text("SHOW server_version")).scalar_one()
+        logger.info("connected to PostgreSQL %s", version)
 
-    with engine.connect() as conn:
-        version = conn.execute(text("SHOW server_version")).scalar_one()
-    logger.info("connected to PostgreSQL %s", version)
+        for path in DDL_FILES:
+            run_sql_file(engine, path)
 
-    for path in DDL_FILES:
-        run_sql_file(engine, path)
+        with engine.connect() as conn:
+            schemas = conn.execute(
+                text(
+                    "SELECT schema_name FROM information_schema.schemata "
+                    "WHERE schema_name IN ('raw','stg','warehouse','funnel','ext','mart','qa','meta') "
+                    "ORDER BY schema_name"
+                )
+            ).scalars().all()
+            tables = conn.execute(
+                text(
+                    "SELECT table_schema || '.' || table_name FROM information_schema.tables "
+                    "WHERE table_schema IN ('raw','qa','meta') ORDER BY 1"
+                )
+            ).scalars().all()
 
-    with engine.connect() as conn:
-        schemas = conn.execute(
-            text(
-                "SELECT schema_name FROM information_schema.schemata "
-                "WHERE schema_name IN ('raw','stg','warehouse','funnel','ext','mart','qa','meta') "
-                "ORDER BY schema_name"
-            )
-        ).scalars().all()
-        tables = conn.execute(
-            text(
-                "SELECT table_schema || '.' || table_name FROM information_schema.tables "
-                "WHERE table_schema IN ('raw','qa','meta') ORDER BY 1"
-            )
-        ).scalars().all()
-
-    logger.info("schemas: %s", ", ".join(schemas))
-    logger.info("tables: %d in raw/qa/meta", len(tables))
-    for table in tables:
-        logger.info("  %s", table)
-    return 0
+        logger.info("schemas: %s", ", ".join(schemas))
+        logger.info("tables: %d in raw/qa/meta", len(tables))
+        for table in tables:
+            logger.info("  %s", table)
+        return 0
+    finally:
+        engine.dispose()
 
 
 if __name__ == "__main__":

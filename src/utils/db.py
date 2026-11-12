@@ -110,3 +110,63 @@ def register_table(
                 "note": note,
             },
         )
+
+
+def table_counts(engine: Engine, tables: list[str], schema: str | None = None) -> dict[str, int]:
+    """Return exact row counts for ``tables`` (optionally qualified with ``schema``)."""
+    with engine.connect() as conn:
+        return {
+            t: conn.execute(
+                text(f"SELECT count(*) FROM {f'{schema}.{t}' if schema else t}")
+            ).scalar_one()
+            for t in tables
+        }
+
+
+def load_checks(engine: Engine, run_id: uuid.UUID) -> list[dict]:
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT check_id, table_name, rule_type, severity, expected, actual, status "
+                "FROM qa.check_results WHERE run_id = :run_id ORDER BY check_id"
+            ),
+            {"run_id": run_id},
+        ).mappings().all()
+    return [dict(r) for r in rows]
+
+
+def register_catalogue_entries(engine: Engine, entries: list[tuple], built_by: str) -> None:
+    for schema, table, layer, prov, grain, note in entries:
+        register_table(
+            engine, schema, table, layer, prov, grain,
+            source_file=None, built_by=built_by, note=note,
+        )
+
+
+def format_qa_sections(checks: list[dict], failed_heading: str = "Failed assertions",
+                       all_heading: str = "All assertions") -> list[str]:
+    """Format the failed- and all-assertions markdown sections shared across reports."""
+    failed = [c for c in checks if c["status"] == "FAIL"]
+    out: list[str] = [f"## {failed_heading}\n"]
+    if failed:
+        out.append("| Check | Table | Rule | Severity | Expected | Actual |")
+        out.append("|---|---|---|---|---|---|")
+        for c in failed:
+            out.append(
+                f"| `{c['check_id']}` | `{c['table_name']}` | {c['rule_type']} | "
+                f"**{c['severity']}** | {c['expected']} | {c['actual']} |"
+            )
+        out.append("")
+    else:
+        out.append("None.\n")
+
+    out.append(f"## {all_heading}\n")
+    out.append("| Check | Table | Rule | Severity | Expected | Actual | Status |")
+    out.append("|---|---|---|---|---|---|---|")
+    for c in checks:
+        out.append(
+            f"| `{c['check_id']}` | `{c['table_name']}` | {c['rule_type']} | "
+            f"{c['severity']} | {c['expected']} | {c['actual']} | {c['status']} |"
+        )
+    out.append("")
+    return out

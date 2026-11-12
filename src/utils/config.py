@@ -7,6 +7,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from sqlalchemy.engine import URL
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 # .env is optional so a reviewer can run with real environment variables only.
@@ -23,10 +25,14 @@ class Settings:
 
     @property
     def dsn(self) -> str:
-        return (
-            f"postgresql+psycopg://{self.user}:{self.password}"
-            f"@{self.host}:{self.port}/{self.dbname}"
-        )
+        return URL.create(
+            "postgresql+psycopg",
+            username=self.user,
+            password=self.password,
+            host=self.host,
+            port=self.port,
+            database=self.dbname,
+        ).render_as_string(hide_password=False)
 
 
 def _required(name: str) -> str:

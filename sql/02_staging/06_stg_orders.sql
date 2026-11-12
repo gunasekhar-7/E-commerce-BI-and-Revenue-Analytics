@@ -11,7 +11,7 @@
 
 TRUNCATE stg.orders;
 
-WITH typed AS (
+WITH parsed AS (
     SELECT trim(order_id)                          AS order_id,
            trim(customer_id)                       AS customer_id,
            lower(trim(order_status))               AS order_status,
@@ -19,16 +19,20 @@ WITH typed AS (
            stg.safe_ts(order_approved_at)             AS approved_at,
            stg.safe_ts(order_delivered_carrier_date)  AS delivered_carrier_at,
            stg.safe_ts(order_delivered_customer_date) AS delivered_customer_at,
-           stg.safe_ts(order_estimated_delivery_date) AS estimated_delivery_at,
+           stg.safe_ts(order_estimated_delivery_date) AS estimated_delivery_at
+    FROM raw.olist_orders
+),
+typed AS (
+    SELECT *,
            CASE
-               WHEN order_id IS NULL OR trim(order_id) = '' THEN 'null order_id'
-               WHEN customer_id IS NULL OR trim(customer_id) = '' THEN 'null customer_id'
-               WHEN stg.safe_ts(order_purchase_timestamp) IS NULL THEN 'unparseable purchase timestamp'
-               WHEN lower(trim(order_status)) NOT IN
+               WHEN order_id IS NULL OR order_id = '' THEN 'null order_id'
+               WHEN customer_id IS NULL OR customer_id = '' THEN 'null customer_id'
+               WHEN purchase_at IS NULL THEN 'unparseable purchase timestamp'
+               WHEN order_status NOT IN
                     ('delivered','shipped','canceled','unavailable','invoiced',
                      'processing','created','approved') THEN 'unknown order_status'
            END AS reject_reason
-    FROM raw.olist_orders
+    FROM parsed
 ),
 deduped AS (
     SELECT DISTINCT ON (order_id) * FROM typed ORDER BY order_id, purchase_at NULLS LAST

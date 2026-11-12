@@ -14,14 +14,11 @@ import pytest
 from sqlalchemy import text
 
 from src.utils.config import PROJECT_ROOT, REPORTS_DIR, SQL_DIR
-from src.utils.db import get_engine
-
-engine = get_engine()
 
 SQL_FILES = sorted(SQL_DIR.rglob("*.sql"))
 
-FUNNEL_FACTS = ("funnel.fact_funnel_sessions", "funnel.fact_funnel_events")
-WAREHOUSE_FACTS = ("warehouse.fact_sales", "warehouse.fact_payments", "warehouse.fact_reviews")
+FUNNEL_FACTS = {"funnel.fact_funnel_sessions", "funnel.fact_funnel_events"}
+WAREHOUSE_FACTS = {"warehouse.fact_sales", "warehouse.fact_payments", "warehouse.fact_reviews"}
 
 
 def statements(path: Path) -> list[str]:
@@ -30,11 +27,13 @@ def statements(path: Path) -> list[str]:
     return [s for s in body.split(";") if s.strip()]
 
 
-def tables_in(stmt: str) -> list[tuple[str, str]]:
-    """Every `schema.table` that appears in a FROM or JOIN position."""
-    found = re.findall(r"\b(?:from|join)\s+([a-z_][a-z0-9_]*)\s*\.\s*([a-z_][a-z0-9_]*)",
-                       stmt.lower())
-    return [(s, t) for s, t in found]
+def tables_in(stmt: str) -> set[str]:
+    """Every `schema.table` reference outside comments and single-quoted literals."""
+    clean = re.sub(r"'(?:''|[^'])*'", "''", stmt.lower())
+    return {
+        f"{s}.{t}"
+        for s, t in re.findall(r"\b([a-z_][a-z0-9_]*)\s*\.\s*([a-z_][a-z0-9_]*)", clean)
+    }
 
 
 def test_no_statement_joins_a_funnel_fact_to_a_warehouse_fact():
@@ -51,11 +50,10 @@ def test_no_statement_joins_a_funnel_fact_to_a_warehouse_fact():
             continue  # DQ assertions may count rows across both stars; they produce no metric
         for stmt in statements(path):
             for branch in re.split(r"\bunion\b", stmt.lower()):
-                touches_funnel = any(f in branch for f in FUNNEL_FACTS)
-                touches_warehouse = any(w in branch for w in WAREHOUSE_FACTS)
-                # A shared calendar (`warehouse.dim_date`) is a conformed dimension and is
-                # allowed; a funnel fact joined to a warehouse fact is not.
-                if touches_funnel and touches_warehouse and "join" in branch:
+                if not re.search(r"\bselect\b", branch):
+                    continue
+                refs = tables_in(branch)
+                if (refs & FUNNEL_FACTS) and (refs & WAREHOUSE_FACTS):
                     offenders.append(f"{path}: {' '.join(branch.split())[:120]}")
     assert offenders == [], offenders
 
@@ -137,6 +135,16 @@ def test_config_refuses_to_run_without_a_password(monkeypatch):
         config.get_settings()
 
 
+def test_config_escapes_special_characters_in_password(monkeypatch):
+    from sqlalchemy.engine import make_url
+    from src.utils import config
+
+    secret = "p@ss:w/rd?name#1 2'"
+    monkeypatch.setenv("POSTGRES_PASSWORD", secret)
+    parsed = make_url(config.get_settings().dsn)
+    assert parsed.password == secret
+
+
 def test_gitignore_covers_secrets_and_data():
     body = (PROJECT_ROOT / ".gitignore").read_text(encoding="utf-8")
     for pattern in (".env", ".venv", "data/raw", "logs/"):
@@ -151,7 +159,7 @@ def test_document_map_has_no_pending_documents():
     assert pending == [], f"documents still pending: {pending}"
 
 
-def test_every_claim_marker_in_the_executive_report_resolves():
+def test_every_claim_marker_in_the_executive_report_resolves(engine):
     report = (REPORTS_DIR / "08_executive_report.md").read_text(encoding="utf-8")
     cited = {int(m) for m in re.findall(r"\[C-(\d{2})\]", report)}
     assert cited, "the executive report cites no claims at all"

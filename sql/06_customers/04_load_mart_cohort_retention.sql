@@ -72,7 +72,7 @@ SELECT g.cohort_month,
             THEN (coalesce(r.retained, 0) * 100.0 / NULLIF(g.cohort_size, 0))::numeric(6,2) END,
        (g.activity_month <= w.end_month),
        (g.cohort_size < 30),
-       'REAL',
+       'PROXY',
        false,
        nullif(current_setting('app.run_id', true), '')::uuid
 FROM grid g

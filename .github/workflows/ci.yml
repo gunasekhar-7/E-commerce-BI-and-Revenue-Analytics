@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: ecommerce_bi
+          POSTGRES_USER: bi_user
+          POSTGRES_PASSWORD: ci_test_password
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd="pg_isready -U bi_user -d ecommerce_bi"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Static and offline unit tests (no DB credentials)
+        run: |
+          python -m pytest tests/test_download_integrity.py tests/test_hardening.py tests/test_semantic.py tests/test_insights.py \
+            -k "not (claim_marker or reconciliation or claim or object_exists or blocked_claims or cited_file_exists)" -q
+
+      - name: Schema DDL smoke check against PostgreSQL 16
+        env:
+          POSTGRES_HOST: 127.0.0.1
+          POSTGRES_PORT: 5433
+          POSTGRES_DB: ecommerce_bi
+          POSTGRES_USER: bi_user
+          POSTGRES_PASSWORD: ci_test_password
+        run: |
+          python -m src.pipeline.init_db
+          python - <<'PY'
+          from src.utils.config import SQL_DIR
+          from src.utils.db import get_engine, run_sql_file
+
+          engine = get_engine()
+          try:
+              for name in (
+                  "06_create_customer_mart_tables.sql",
+                  "07_create_funnel_mart_tables.sql",
+                  "08_create_bi_reconciliation.sql",
+                  "09_create_insight_register.sql",
+              ):
+                  run_sql_file(engine, SQL_DIR / "00_ddl" / name)
+          finally:
+              engine.dispose()
+          PY
+

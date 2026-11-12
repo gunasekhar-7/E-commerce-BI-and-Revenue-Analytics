@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Run ID | `23dfbfca-24a6-47de-88ca-e475e6d41641` |
-| Generated | 2026-11-10 18:45:26 UTC |
+| Run ID | `2b57bc6c-28fc-4965-827d-d012eec0e96e` |
+| Generated | 2026-11-11 19:10:05 UTC |
 | Claims | 25 |
 | Reproduced exactly | 25 |
 | Findings | 5 |
@@ -23,9 +23,9 @@
 | `C-05` | F1 | headline | 76.3300 | % | 76.33 | 0.0 | REAL | KPI-R-11 | `mart.revenue_by_category` |
 | `C-06` | F1 | support | 9.3300 | % | 9.33 | 0.0 | REAL | KPI-R-11 | `mart.revenue_by_category` |
 | `C-07` | F2 | headline | 38.3600 | % | 38.36 | 0.0 | REAL | KPI-R-12 | `mart.revenue_by_state` |
-| `C-08` | F2 | support | 4.4000 | % | 4.4 | 0.0 | REAL | KPI-R-12 | `mart.revenue_by_state` |
+| `C-08` | F2 | support | 4.5000 | % | 4.5 | 0.0 | REAL | KPI-R-12 | `mart.revenue_by_state` |
 | `C-09` | F2 | support | 13.2900 | % | 13.29 | 0.0 | REAL | KPI-R-12 | `mart.revenue_by_state` |
-| `C-10` | F2 | headline | 11.6600 | % | 11.66 | 0.0 | REAL | KPI-R-12 | `mart.revenue_by_state` |
+| `C-10` | F2 | headline | 12.1500 | % | 12.15 | 0.0 | REAL | KPI-R-12 | `mart.revenue_by_state` |
 | `C-11` | F3 | headline | 3.0000 | % | 3.0 | 0.0 | REAL | KPI-C-03 | `mart.customer_summary` |
 | `C-12` | F3 | support | 1.0300 | count | 1.03 | 0.0 | REAL | KPI-C-04 | `mart.customer_summary` |
 | `C-13` | F3 | headline | 97.0000 | % | 97.0 | 0.0 | REAL | A-13 | `mart.customer_summary` |

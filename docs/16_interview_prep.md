@@ -40,8 +40,8 @@ does change is where spend goes: retention campaigns aimed at a base that barely
 expensive, so the recommendation is acquisition-first. That's a spend argument, not a prediction.
 
 **"You found São Paulo and Rio differ on delivery. Did the delay cause the churn?"**
-I didn't test that and I don't claim it. I claim a measured service gap on real revenue: 11.66%
-late in Rio against 4.40% in São Paulo, on 13.29% versus 38.36% of revenue. Fixing a service gap is
+I didn't test that and I don't claim it. I claim a measured service gap on real revenue: 12.15%
+late in Rio against 4.50% in São Paulo, on 13.29% versus 38.36% of revenue. Fixing a service gap is
 justifiable on its own terms; claiming it causes churn would need a design this data doesn't have.
 `docs/11_causality_statement.md`.
 
@@ -77,7 +77,7 @@ clean-clone reproduction is continuous rather than a one-off.
 | Revenue | 15,373,120.01 over 20 months, 96,211 delivered orders | C-01, C-02 |
 | Average order value | 159.79 | C-04 |
 | Category concentration | top 20% of categories = 76.33%; largest = 9.33% | C-05, C-06 |
-| São Paulo vs Rio delivery | 4.40% vs 11.66% late | C-08, C-10 |
+| São Paulo vs Rio delivery | 4.50% vs 12.15% late | C-08, C-10 |
 | Repeat behaviour | 3.00% repeat, 1.03 orders per customer, 97.00% at F=1 | C-11, C-12, C-13 |
 | Second order within 90 days | 2.28% | C-14 |
 | Funnel | 490,398 sessions; 8.451% to cart; 58.987% cart→purchase | C-20, C-21, C-22 |

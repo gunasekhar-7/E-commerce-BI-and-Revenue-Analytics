@@ -26,7 +26,7 @@ rows AS (
 -- 1 ---------------------------------------------------------------------------
 SELECT 'R-04' AS check_key, 1 AS page, 'Revenue' AS pillar,
        'Net Revenue' AS measure_name,
-       'Net Revenue = CALCULATE ( SUMX ( ''Sales'', ''Sales''[price] + ''Sales''[freight_value] ), ''Order Status''[is_realised] = TRUE () )' AS dax_expression,
+       'Net Revenue = CALCULATE ( SUMX ( ''Sales'', ''Sales''[price] + ''Sales''[freight_value] ), ''Order Status''[is_realised] = TRUE (), ''Date Sales''[is_window_complete] = TRUE () )' AS dax_expression,
        'SUM(f.price + f.freight_value) over fact_sales, realised only, window-bounded' AS sql_definition,
        'star' AS path, 'mart.revenue_monthly' AS baseline_source,
        v.base AS baseline_value, v.sem AS semantic_value,
@@ -38,15 +38,14 @@ FROM (
             FROM warehouse.fact_sales f
             JOIN warehouse.dim_order_status s ON s.status_sk = f.status_sk
             JOIN warehouse.dim_date d ON d.date_key = f.purchase_date_key
-            CROSS JOIN p
-            WHERE s.is_realised AND d.full_date BETWEEN p.d0 AND p.d1) AS sem
+            WHERE s.is_realised AND d.is_window_complete) AS sem
 ) v
 
 UNION ALL
 -- 2 ---------------------------------------------------------------------------
 SELECT 'R-07', 1, 'Revenue', 'Delivered Orders',
-       'Delivered Orders = CALCULATE ( DISTINCTCOUNT ( ''Sales''[order_id] ), ''Order Status''[is_realised] = TRUE () )',
-       'COUNT(DISTINCT order_id) over fact_sales, realised only',
+       'Delivered Orders = CALCULATE ( DISTINCTCOUNT ( ''Sales''[order_id] ), ''Order Status''[is_realised] = TRUE (), ''Date Sales''[is_window_complete] = TRUE () )',
+       'COUNT(DISTINCT order_id) over fact_sales, realised only, window-bounded',
        'star', 'mart.revenue_monthly',
        v.base, v.sem, round(v.sem - v.base, 4), 0.011::numeric,
        CASE WHEN abs(v.sem - v.base) <= 0.011 THEN 'PASS' ELSE 'FAIL' END
@@ -56,23 +55,46 @@ FROM (
             FROM warehouse.fact_sales f
             JOIN warehouse.dim_order_status s ON s.status_sk = f.status_sk
             JOIN warehouse.dim_date d ON d.date_key = f.purchase_date_key
-            CROSS JOIN p
-            WHERE s.is_realised AND d.full_date BETWEEN p.d0 AND p.d1) AS sem
+            WHERE s.is_realised AND d.is_window_complete) AS sem
 ) v
 
 UNION ALL
 -- 3 ---------------------------------------------------------------------------
 SELECT 'R-04-AOV', 1, 'Revenue', 'AOV',
        'AOV = DIVIDE ( [Net Revenue], [Delivered Orders] )',
-       'SUM(net_revenue) / SUM(order_count) across the monthly series',
-       'mart', 'mart.revenue_monthly',
+       'SUM(f.price + f.freight_value) / COUNT(DISTINCT f.order_id) over fact_sales vs mart.revenue_monthly',
+       'star', 'mart.revenue_monthly',
        v.base, v.sem, round(v.sem - v.base, 4), 0.011::numeric,
        CASE WHEN abs(v.sem - v.base) <= 0.011 THEN 'PASS' ELSE 'FAIL' END
 FROM (
     SELECT (SELECT round(sum(net_revenue) / NULLIF(sum(order_count), 0), 2)
             FROM mart.revenue_monthly) AS base,
-           (SELECT round(sum(net_revenue) / NULLIF(sum(order_count), 0), 2)
-            FROM mart.revenue_monthly) AS sem
+           (SELECT round(sum(f.price + f.freight_value) / NULLIF(count(DISTINCT f.order_id), 0), 2)
+            FROM warehouse.fact_sales f
+            JOIN warehouse.dim_order_status s ON s.status_sk = f.status_sk
+            JOIN warehouse.dim_date d ON d.date_key = f.purchase_date_key
+            WHERE s.is_realised AND d.is_window_complete) AS sem
+) v
+
+UNION ALL
+-- 4 ---------------------------------------------------------------------------
+SELECT 'R-14', 1, 'Revenue', 'Revenue MA3',
+       'Revenue MA3 = 3-month average of monthly Net Revenue inside the window',
+       'AVG of last 3 monthly Net Revenue rows in mart.revenue_monthly vs latest revenue_ma3',
+       'star', 'mart.revenue_monthly',
+       v.base, v.sem, round(v.sem - v.base, 4), 0.011::numeric,
+       CASE WHEN abs(v.sem - v.base) <= 0.011 THEN 'PASS' ELSE 'FAIL' END
+FROM (
+    SELECT (SELECT revenue_ma3 FROM mart.revenue_monthly ORDER BY month_date DESC LIMIT 1) AS base,
+           (SELECT round(avg(m_rev), 2) FROM (
+                SELECT sum(f.price + f.freight_value) AS m_rev
+                FROM warehouse.fact_sales f
+                JOIN warehouse.dim_order_status s ON s.status_sk = f.status_sk
+                JOIN warehouse.dim_date d ON d.date_key = f.purchase_date_key
+                WHERE s.is_realised AND d.is_window_complete
+                GROUP BY d.year_month
+                ORDER BY d.year_month DESC LIMIT 3
+            ) t) AS sem
 ) v
 
 UNION ALL
@@ -153,9 +175,24 @@ FROM (
 ) v
 
 UNION ALL
--- 9 ---------------------------------------------------------------------------
+-- 9b --------------------------------------------------------------------------
+SELECT 'D-04', 6, 'Discount', 'AOV by Band [MODELLED]',
+       'AOV by Band [MODELLED] = DIVIDE ( SUM ( ''Discount Bands [MODELLED]''[item_revenue] ), SUM ( ''Discount Bands [MODELLED]''[order_count] ) )',
+       'item_revenue / order_count on the largest band',
+       'mart', 'mart.discount_band_summary',
+       v.base, v.sem, round(v.sem - v.base, 4), 0.011::numeric,
+       CASE WHEN abs(v.sem - v.base) <= 0.011 THEN 'PASS' ELSE 'FAIL' END
+FROM (
+    SELECT (SELECT round(aov, 2) FROM mart.discount_band_summary
+            ORDER BY order_count DESC LIMIT 1) AS base,
+           (SELECT round(item_revenue / NULLIF(order_count, 0), 2) FROM mart.discount_band_summary
+            ORDER BY order_count DESC LIMIT 1) AS sem
+) v
+
+UNION ALL
+-- 10 --------------------------------------------------------------------------
 SELECT 'C-01', 3, 'Customer', 'Customers',
-       'Customers = DISTINCTCOUNT ( ''Customer''[customer_unique_id] )',
+       'Customers = DISTINCTCOUNT ( ''RFM''[customer_unique_id] )',
        'COUNT(DISTINCT customer_unique_id) with a realised order in the window',
        'star', 'mart.customer_summary',
        v.base, v.sem, round(v.sem - v.base, 4), 0.011::numeric,
@@ -167,8 +204,7 @@ FROM (
             JOIN warehouse.dim_order_status s ON s.status_sk = f.status_sk
             JOIN warehouse.dim_customer cu ON cu.customer_sk = f.customer_sk
             JOIN warehouse.dim_date d ON d.date_key = f.purchase_date_key
-            CROSS JOIN p
-            WHERE s.is_realised AND d.full_date BETWEEN p.d0 AND p.d1) AS sem
+            WHERE s.is_realised AND d.is_window_complete) AS sem
 ) v
 
 UNION ALL
@@ -201,19 +237,17 @@ FROM (
 UNION ALL
 -- 12 --------------------------------------------------------------------------
 SELECT 'C-08', 3, 'Customer', 'Cohort Retention Month 1 %',
-       'Cohort Retention M1 % = DIVIDE ( SUM ( ''Cohort Retention''[retained_customers] ), SUM ( ''Cohort Retention''[cohort_size] ) )',
-       'retained_customers / cohort_size at month_index = 1 for the first mature cohort',
+       'Cohort Retention M1 % = DIVIDE ( CALCULATE ( SUM ( ''Cohort Retention''[retained_customers] ), ''Cohort Retention''[month_index] = 1 ), CALCULATE ( SUM ( ''Cohort Retention''[cohort_size] ), ''Cohort Retention''[month_index] = 1, NOT ISBLANK ( ''Cohort Retention''[retained_customers] ) ) )',
+       'weighted retained_customers / cohort_size at month_index = 1 across all mature cohorts',
        'mart', 'mart.cohort_summary',
        v.base, v.sem, round(v.sem - v.base, 4), 0.011::numeric,
        CASE WHEN abs(v.sem - v.base) <= 0.011 THEN 'PASS' ELSE 'FAIL' END
 FROM (
-    SELECT (SELECT round(retention_m1_pct, 2) FROM mart.cohort_summary
-            WHERE retention_m1_pct IS NOT NULL ORDER BY cohort_month LIMIT 1) AS base,
-           (SELECT round(100.0 * retained_customers / NULLIF(cohort_size, 0), 2)
+    SELECT (SELECT round(100.0 * sum(cohort_size * retention_m1_pct / 100.0) / NULLIF(sum(cohort_size), 0), 2)
+            FROM mart.cohort_summary WHERE retention_m1_pct IS NOT NULL) AS base,
+           (SELECT round(100.0 * sum(retained_customers) / NULLIF(sum(cohort_size), 0), 2)
             FROM mart.cohort_retention
-            WHERE month_index = 1
-              AND cohort_month = (SELECT min(cohort_month) FROM mart.cohort_summary
-                                  WHERE retention_m1_pct IS NOT NULL)) AS sem
+            WHERE month_index = 1 AND retained_customers IS NOT NULL) AS sem
 ) v
 
 UNION ALL

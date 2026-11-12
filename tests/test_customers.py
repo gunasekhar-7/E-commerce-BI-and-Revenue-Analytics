@@ -9,27 +9,28 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import text
 
-from src.utils.db import get_engine
-
-engine = get_engine()
-
 
 @pytest.fixture(scope="module")
-def run_id():
+def run_id(engine):
     with engine.connect() as conn:
-        rid = conn.execute(
+        row = conn.execute(
             text(
-                "SELECT run_id FROM meta.pipeline_runs WHERE stage = 'customer' "
+                "SELECT run_id, status FROM meta.pipeline_runs WHERE stage = 'customer' "
                 "ORDER BY started_at DESC LIMIT 1"
             )
-        ).scalar_one_or_none()
-    if rid is None:
+        ).mappings().one_or_none()
+    if row is None:
         pytest.skip("no customer run recorded; run `python -m src.pipeline.run_customers` first")
-    return rid
+    assert row["status"] == "succeeded", f"latest customer run status is {row['status']!r}"
+    return row["run_id"]
 
 
-def test_no_blocking_failures(run_id):
+def test_no_blocking_failures(engine, run_id):
     with engine.connect() as conn:
+        total = conn.execute(
+            text("SELECT count(*) FROM qa.check_results WHERE run_id = :r"),
+            {"r": run_id},
+        ).scalar_one()
         failures = conn.execute(
             text(
                 "SELECT check_id, table_name, expected, actual FROM qa.check_results "
@@ -38,13 +39,14 @@ def test_no_blocking_failures(run_id):
             ),
             {"r": run_id},
         ).mappings().all()
+    assert total > 0, "customer run wrote 0 DQ assertions"
     assert not failures, "blocking assertions failed: " + "; ".join(
         f"{f['check_id']} ({f['table_name']}): expected {f['expected']}, got {f['actual']}"
         for f in failures
     )
 
 
-def test_base_matches_star_customers():
+def test_base_matches_star_customers(engine):
     with engine.connect() as conn:
         mart, star = conn.execute(
             text(
@@ -64,7 +66,7 @@ def test_base_matches_star_customers():
     assert mart == star
 
 
-def test_segment_revenue_reconciles_to_headline():
+def test_segment_revenue_reconciles_to_headline(engine):
     with engine.connect() as conn:
         seg_rev, r04 = conn.execute(
             text(
@@ -77,7 +79,7 @@ def test_segment_revenue_reconciles_to_headline():
     assert seg_rev == r04
 
 
-def test_segment_map_is_a_function_of_r_and_f():
+def test_segment_map_is_a_function_of_r_and_f(engine):
     """Every occupied (R,F) cell maps to one label, and all 10 labels exist.
 
     Not all 16 cells are occupied: with ~97% one-time buyers, Active x F4-5 is
@@ -99,7 +101,7 @@ def test_segment_map_is_a_function_of_r_and_f():
     assert segments == 10
 
 
-def test_month_zero_is_one_hundred_pct():
+def test_month_zero_is_one_hundred_pct(engine):
     with engine.connect() as conn:
         bad = conn.execute(
             text(
@@ -110,7 +112,7 @@ def test_month_zero_is_one_hundred_pct():
     assert bad == 0
 
 
-def test_immature_cells_are_null_not_zero():
+def test_immature_cells_are_null_not_zero(engine):
     with engine.connect() as conn:
         wrong = conn.execute(
             text(
@@ -128,7 +130,7 @@ def test_immature_cells_are_null_not_zero():
     assert immature > 0, "expected some immature cells at the recent edge"
 
 
-def test_snapshot_is_frozen_and_derived():
+def test_snapshot_is_frozen_and_derived(engine):
     with engine.connect() as conn:
         snap, expected = conn.execute(
             text(
@@ -139,3 +141,16 @@ def test_snapshot_is_frozen_and_derived():
             )
         ).one()
     assert snap == expected
+
+
+def test_cohort_tables_carry_proxy_provenance(engine):
+    with engine.connect() as conn:
+        bad = conn.execute(
+            text(
+                """
+                SELECT (SELECT count(*) FROM mart.cohort_retention WHERE provenance_tag <> 'PROXY')
+                     + (SELECT count(*) FROM mart.cohort_summary   WHERE provenance_tag <> 'PROXY')
+                """
+            )
+        ).scalar_one()
+    assert bad == 0

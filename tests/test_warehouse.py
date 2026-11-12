@@ -8,27 +8,28 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import text
 
-from src.utils.db import get_engine
-
-engine = get_engine()
-
 
 @pytest.fixture(scope="module")
-def run_id():
+def run_id(engine):
     with engine.connect() as conn:
-        rid = conn.execute(
+        row = conn.execute(
             text(
-                "SELECT run_id FROM meta.pipeline_runs WHERE stage = 'warehouse' "
+                "SELECT run_id, status FROM meta.pipeline_runs WHERE stage = 'warehouse' "
                 "ORDER BY started_at DESC LIMIT 1"
             )
-        ).scalar_one_or_none()
-    if rid is None:
+        ).mappings().one_or_none()
+    if row is None:
         pytest.skip("no warehouse run recorded; run `python -m src.pipeline.run_warehouse` first")
-    return rid
+    assert row["status"] == "succeeded", f"latest warehouse run status is {row['status']!r}"
+    return row["run_id"]
 
 
-def test_no_blocking_failures(run_id):
+def test_no_blocking_failures(engine, run_id):
     with engine.connect() as conn:
+        total = conn.execute(
+            text("SELECT count(*) FROM qa.check_results WHERE run_id = :r"),
+            {"r": run_id},
+        ).scalar_one()
         failures = conn.execute(
             text(
                 "SELECT check_id, table_name, expected, actual FROM qa.check_results "
@@ -37,13 +38,14 @@ def test_no_blocking_failures(run_id):
             ),
             {"r": run_id},
         ).mappings().all()
+    assert total > 0, "warehouse run wrote 0 DQ assertions"
     assert not failures, "blocking assertions failed: " + "; ".join(
         f"{f['check_id']} ({f['table_name']}): expected {f['expected']}, got {f['actual']}"
         for f in failures
     )
 
 
-def test_fact_grain_is_unique():
+def test_fact_grain_is_unique(engine):
     with engine.connect() as conn:
         n, uniq = conn.execute(
             text(
@@ -54,7 +56,7 @@ def test_fact_grain_is_unique():
     assert n == uniq
 
 
-def test_realised_revenue_reconciles_to_staging():
+def test_realised_revenue_reconciles_to_staging(engine):
     with engine.connect() as conn:
         fact_sum, stg_sum = conn.execute(
             text(
@@ -71,7 +73,7 @@ def test_realised_revenue_reconciles_to_staging():
     assert fact_sum == stg_sum
 
 
-def test_no_synthetic_rows_in_real_schemas():
+def test_no_synthetic_rows_in_real_schemas(engine):
     with engine.connect() as conn:
         n = conn.execute(
             text(
@@ -87,7 +89,7 @@ def test_no_synthetic_rows_in_real_schemas():
     assert n == 0
 
 
-def test_funnel_stages_are_ordered():
+def test_funnel_stages_are_ordered(engine):
     with engine.connect() as conn:
         purchase, cart, view = conn.execute(
             text(
@@ -99,7 +101,7 @@ def test_funnel_stages_are_ordered():
     assert purchase <= cart <= view
 
 
-def test_every_star_table_is_catalogued():
+def test_every_star_table_is_catalogued(engine):
     with engine.connect() as conn:
         missing = conn.execute(
             text(
@@ -115,3 +117,15 @@ def test_every_star_table_is_catalogued():
             )
         ).scalars().all()
     assert not missing, f"undocumented tables: {missing}"
+
+
+def test_dim_date_marks_window_and_product_stem_groups(engine):
+    with engine.connect() as conn:
+        in_win = conn.execute(
+            text("SELECT count(*) FROM warehouse.dim_date WHERE is_window_complete")
+        ).scalar_one()
+        l1, pt = conn.execute(
+            text("SELECT count(DISTINCT category_l1), count(DISTINCT category_pt) FROM warehouse.dim_product")
+        ).one()
+    assert in_win > 0
+    assert l1 < pt

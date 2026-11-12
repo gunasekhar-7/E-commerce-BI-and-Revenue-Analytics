@@ -133,9 +133,11 @@ def download(url: str, dest: Path, attempts: int = 3) -> int:
         if expected is not None and have >= expected:
             break
         headers = {"Range": f"bytes={have}-"} if have else {}
+        completed = False
         try:
             with requests.get(url, stream=True, timeout=60, headers=headers) as response:
                 if response.status_code == 416:  # nothing left to fetch
+                    completed = True
                     break
                 if response.status_code == 200 and have:
                     logger.info("server ignored Range; restarting %s from zero", dest.name)
@@ -146,13 +148,14 @@ def download(url: str, dest: Path, attempts: int = 3) -> int:
                     for chunk in response.iter_content(chunk_size=1024 * 1024):
                         if chunk:
                             handle.write(chunk)
+                completed = True
         except Exception as exc:  # truncated stream, network error, timeout
             last_error = exc
             logger.warning("attempt %d/%d incomplete for %s at %d bytes: %s",
                            attempt, attempts, dest.name,
                            tmp.stat().st_size if tmp.exists() else 0, exc)
 
-        if expected is None:
+        if expected is None and completed:
             break
 
     if not tmp.exists():
@@ -210,10 +213,11 @@ def main(force: bool = False, only: str | None = None,
         logger.info("downloading %s", name)
         written = download(spec["url"], dest)
 
-        if name.endswith(".gz") and not verify_gzip(dest):
-            raise RuntimeError(f"{name} failed gzip integrity after download")
-
         digest = guard_digest(dest, (entry or {}).get("sha256"), accept_changed)
+
+        if name.endswith(".gz") and not verify_gzip(dest):
+            dest.unlink(missing_ok=True)
+            raise RuntimeError(f"{name} failed gzip integrity after download")
 
         files[name] = {
             "url": spec["url"],

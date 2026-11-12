@@ -156,7 +156,7 @@ WITH m AS (
     SELECT count(*) AS bad_rows
     FROM mart.profitability_category
     WHERE modelled_cogs <> round(item_revenue * cost_ratio, 2)
-       OR modelled_gross_profit <> round(item_revenue * (1 - cost_ratio), 2)
+       OR modelled_cogs + modelled_gross_profit <> item_revenue
        OR margin_pct <> round((1 - cost_ratio) * 100, 2)
 )
 SELECT qa.record('DQ-mart_prof-01', 'mart.profitability_category', 'business_rule', 'blocking',

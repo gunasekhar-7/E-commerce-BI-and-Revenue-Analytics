@@ -17,28 +17,32 @@
 Net Revenue =
 CALCULATE (
     SUMX ( 'Sales', 'Sales'[price] + 'Sales'[freight_value] ),
-    'Order Status'[is_realised] = TRUE ()
+    'Order Status'[is_realised] = TRUE (),
+    'Date Sales'[is_window_complete] = TRUE ()
 )
 
 // Folder: Revenue | Format: #,0.00 | KPI: KPI-R-03
 Gross Item Revenue =
 CALCULATE (
     SUM ( 'Sales'[price] ),
-    'Order Status'[is_realised] = TRUE ()
+    'Order Status'[is_realised] = TRUE (),
+    'Date Sales'[is_window_complete] = TRUE ()
 )
 
 // Folder: Revenue | Format: #,0.00 | KPI: KPI-R-13
 Freight Revenue =
 CALCULATE (
     SUM ( 'Sales'[freight_value] ),
-    'Order Status'[is_realised] = TRUE ()
+    'Order Status'[is_realised] = TRUE (),
+    'Date Sales'[is_window_complete] = TRUE ()
 )
 
 // Folder: Revenue | Format: #,0 | KPI: KPI-R-07
 Delivered Orders =
 CALCULATE (
     DISTINCTCOUNT ( 'Sales'[order_id] ),
-    'Order Status'[is_realised] = TRUE ()
+    'Order Status'[is_realised] = TRUE (),
+    'Date Sales'[is_window_complete] = TRUE ()
 )
 
 // Folder: Revenue | Format: #,0.00 | KPI: KPI-R-04 / KPI-R-07
@@ -48,8 +52,9 @@ DIVIDE ( [Net Revenue], [Delivered Orders] )
 // Folder: Revenue | Format: #,0 | KPI: KPI-R-09
 Active Customers =
 CALCULATE (
-    DISTINCTCOUNT ( 'Customer'[customer_unique_id] ),
-    'Order Status'[is_realised] = TRUE ()
+    DISTINCTCOUNT ( 'Sales'[customer_sk] ),
+    'Order Status'[is_realised] = TRUE (),
+    'Date Sales'[is_window_complete] = TRUE ()
 )
 
 // Folder: Revenue | Format: #,0.00
@@ -66,10 +71,19 @@ RETURN
 
 // Folder: Revenue | Format: #,0.00 | KPI: KPI-R-14
 Revenue MA3 =
-AVERAGEX (
-    DATESINPERIOD ( 'Date Sales'[full_date], MAX ( 'Date Sales'[full_date] ), -3, MONTH ),
-    [Net Revenue]
-)
+VAR WindowDates =
+    DATESINPERIOD ( 'Date Sales'[full_date], MAX ( 'Date Sales'[full_date] ), -3, MONTH )
+VAR Months =
+    CALCULATETABLE (
+        VALUES ( 'Date Sales'[year_month] ),
+        WindowDates,
+        'Date Sales'[is_window_complete] = TRUE ()
+    )
+RETURN
+    IF (
+        COUNTROWS ( Months ) = 3,
+        AVERAGEX ( Months, CALCULATE ( [Net Revenue], KEEPFILTERS ( WindowDates ) ) )
+    )
 
 // Folder: Revenue | Format: 0.0% | KPI: KPI-R-11
 Top 20% Category Share =
@@ -96,7 +110,7 @@ DIVIDE (
 
 // Folder: Customer | Format: #,0 | KPI: KPI-C-01
 Customers =
-DISTINCTCOUNT ( 'Customer'[customer_unique_id] )
+DISTINCTCOUNT ( 'RFM'[customer_unique_id] )
 
 // Folder: Customer | Format: 0.00% | KPI: KPI-C-03
 Repeat Rate % =
@@ -138,7 +152,12 @@ DIVIDE ( SUM ( 'RFM Segments'[net_revenue] ), CALCULATE ( SUM ( 'RFM Segments'[n
 
 // Folder: Customer | Format: 0.00% | KPI: KPI-C-08
 Cohort Retention M1 % =
-VAR CohortSize = SUM ( 'Cohort Retention'[cohort_size] )
+VAR CohortSize =
+    CALCULATE (
+        SUM ( 'Cohort Retention'[cohort_size] ),
+        'Cohort Retention'[month_index] = 1,
+        NOT ISBLANK ( 'Cohort Retention'[retained_customers] )
+    )
 VAR Retained =
     CALCULATE (
         SUM ( 'Cohort Retention'[retained_customers] ),
@@ -178,12 +197,14 @@ Gross Margin % [MODELLED] =
 DIVIDE ( [Gross Profit [MODELLED]], SUM ( 'Profitability [MODELLED]'[item_revenue] ) )
 
 // Folder: Profitability | Format: 0.0% | KPI: KPI-P-04 | MODELLED
+// margin_pct_high comes from the high-cost scenario, which is the lowest margin (25%).
 Margin Low % [MODELLED] =
-AVERAGE ( 'Margin Sensitivity [MODELLED]'[margin_pct_low] )
+AVERAGE ( 'Margin Sensitivity [MODELLED]'[margin_pct_high] )
 
 // Folder: Profitability | Format: 0.0% | KPI: KPI-P-04 | MODELLED
+// margin_pct_low comes from the low-cost scenario, which is the highest margin (45%).
 Margin High % [MODELLED] =
-AVERAGE ( 'Margin Sensitivity [MODELLED]'[margin_pct_high] )
+AVERAGE ( 'Margin Sensitivity [MODELLED]'[margin_pct_low] )
 
 // ------------------------------------------------------------------ Discount -
 

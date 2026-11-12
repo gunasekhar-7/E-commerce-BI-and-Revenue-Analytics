@@ -9,13 +9,12 @@ Usage:
 from __future__ import annotations
 
 import gzip
-import io
 from dataclasses import dataclass
 
 import psycopg
 
 from src.utils.config import RAW_DIR, get_settings
-from src.utils.db import finish_run, register_table, start_run
+from src.utils.db import finish_run, get_engine, register_table, start_run
 from src.utils.logging_config import get_logger
 
 logger = get_logger(__name__)
@@ -103,88 +102,60 @@ def load_one(conn: psycopg.Connection, source: Source) -> int:
 
 def main() -> int:
     settings = get_settings()
-    dsn = (
-        f"host={settings.host} port={settings.port} dbname={settings.dbname} "
-        f"user={settings.user} password={settings.password}"
+    conn_kwargs = dict(
+        host=settings.host,
+        port=settings.port,
+        dbname=settings.dbname,
+        user=settings.user,
+        password=settings.password,
     )
+    engine = get_engine()
 
     failures: list[str] = []
-    with psycopg.connect(dsn, autocommit=True) as admin:
-        with admin.cursor() as cur:
-            cur.execute("SELECT 1 FROM information_schema.schemata WHERE schema_name = 'raw'")
-            if cur.fetchone() is None:
-                raise RuntimeError("raw schema missing: run src/pipeline/init_db.py first")
+    try:
+        with psycopg.connect(**conn_kwargs, autocommit=True) as admin:
+            with admin.cursor() as cur:
+                cur.execute("SELECT 1 FROM information_schema.schemata WHERE schema_name = 'raw'")
+                if cur.fetchone() is None:
+                    raise RuntimeError("raw schema missing: run src/pipeline/init_db.py first")
 
-    for source in SOURCES:
-        run_id = start_run_psycopg(dsn, source.table, source.filename)
-        try:
-            with psycopg.connect(dsn) as conn:
-                loaded = load_one(conn, source)
-                conn.commit()
+        for source in SOURCES:
+            run_id = start_run(engine, source.table, source.filename)
+            try:
+                with psycopg.connect(**conn_kwargs) as conn:
+                    loaded = load_one(conn, source)
+                    conn.commit()
 
-            status = "loaded"
-            if source.expected_rows is not None and loaded != source.expected_rows:
-                status = f"COUNT MISMATCH (expected {source.expected_rows})"
-                failures.append(f"{source.table}: {loaded} != {source.expected_rows}")
+                status = "loaded"
+                if source.expected_rows is not None and loaded != source.expected_rows:
+                    status = f"COUNT MISMATCH (expected {source.expected_rows})"
+                    failures.append(f"{source.table}: {loaded} != {source.expected_rows}")
 
-            logger.info("%-32s %9s rows  %s", source.table, f"{loaded:,}", status)
-            finish_run_psycopg(dsn, run_id, "succeeded", loaded, status)
-        except Exception as exc:
-            logger.error("%s FAILED: %s", source.table, exc)
-            failures.append(f"{source.table}: {exc}")
-            finish_run_psycopg(dsn, run_id, "failed", None, str(exc)[:400])
+                logger.info("%-32s %9s rows  %s", source.table, f"{loaded:,}", status)
+                finish_run(engine, run_id, "succeeded", loaded, status[:400])
+            except Exception as exc:
+                logger.error("%s FAILED: %s", source.table, exc)
+                failures.append(f"{source.table}: {exc}")
+                finish_run(engine, run_id, "failed", None, str(exc)[:400])
 
-    # Catalogue registration happens once the raw layer is verified.
-    for source in SOURCES:
-        try:
-            with psycopg.connect(dsn) as conn:
-                conn.execute(
-                    """
-                    INSERT INTO meta.table_catalogue
-                        (schema_name, table_name, data_layer, provenance_tag,
-                         grain_description, source_file, built_by, note)
-                    VALUES ('raw', %s, 'raw', 'REAL', %s, %s, 'src/ingest/load_raw.py',
-                            'unmodified source, all columns TEXT')
-                    ON CONFLICT (schema_name, table_name) DO UPDATE SET
-                        grain_description = EXCLUDED.grain_description,
-                        source_file = EXCLUDED.source_file,
-                        built_at = now()
-                    """,
-                    (source.table.split(".")[1], source.grain, source.filename),
+        # Catalogue registration happens once the raw layer is verified.
+        for source in SOURCES:
+            try:
+                register_table(
+                    engine, "raw", source.table.split(".")[1], "raw", "REAL",
+                    source.grain, source.filename, "src/ingest/load_raw.py",
+                    note="unmodified source, all columns TEXT",
                 )
-                conn.commit()
-        except Exception as exc:  # catalogue must not block the load
-            logger.warning("catalogue registration failed for %s: %s", source.table, exc)
+            except Exception as exc:  # catalogue must not block the load
+                logger.warning("catalogue registration failed for %s: %s", source.table, exc)
+    finally:
+        engine.dispose()
 
     if failures:
         logger.error("reconciliation failures: %s", "; ".join(failures))
         return 1
     logger.info("all raw tables loaded and reconciled to expected counts")
     return 0
-
-
-def start_run_psycopg(dsn: str, stage: str, source_file: str):
-    import uuid
-
-    run_id = uuid.uuid4()
-    with psycopg.connect(dsn) as conn:
-        conn.execute(
-            "INSERT INTO meta.pipeline_runs (run_id, stage, status, source_file) "
-            "VALUES (%s, %s, 'running', %s)",
-            (run_id, stage, source_file),
-        )
-        conn.commit()
-    return run_id
-
-
-def finish_run_psycopg(dsn: str, run_id, status: str, rows, message: str):
-    with psycopg.connect(dsn) as conn:
-        conn.execute(
-            "UPDATE meta.pipeline_runs SET status = %s, finished_at = now(), "
-            "rows_affected = %s, message = %s WHERE run_id = %s",
-            (status, rows, message[:400], run_id),
-        )
-        conn.commit()
 
 
 if __name__ == "__main__":

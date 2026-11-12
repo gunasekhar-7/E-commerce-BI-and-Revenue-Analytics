@@ -8,19 +8,30 @@
 
 TRUNCATE stg.order_payments;
 
-WITH typed AS (
+WITH parsed AS (
     SELECT trim(order_id)                              AS order_id,
-           stg.safe_num(payment_sequential)::int         AS payment_sequential,
+           stg.safe_num(payment_sequential)              AS payment_seq_num,
            lower(trim(payment_type))                     AS payment_type,
-           coalesce(stg.safe_num(payment_installments), 1)::int AS installments,
-           stg.safe_num(payment_value)                   AS payment_value,
-           CASE
-               WHEN stg.safe_num(payment_sequential) IS NULL THEN 'unparseable payment_sequential'
-               WHEN stg.safe_num(payment_value) IS NULL THEN 'unparseable payment_value'
-               WHEN stg.safe_num(payment_value) < 0 THEN 'negative payment_value'
-               WHEN lower(trim(payment_type)) IS NULL OR lower(trim(payment_type)) = '' THEN 'null payment_type'
-           END AS reject_reason
+           nullif(trim(payment_installments), '')        AS raw_installments,
+           stg.safe_num(payment_installments)            AS installments_num,
+           stg.safe_num(payment_value)                   AS payment_value
     FROM raw.olist_order_payments
+),
+typed AS (
+    SELECT order_id,
+           payment_seq_num::int                          AS payment_sequential,
+           payment_type,
+           coalesce(installments_num, 1)::int            AS installments,
+           payment_value,
+           CASE
+               WHEN order_id IS NULL OR order_id = '' THEN 'null order_id'
+               WHEN payment_seq_num IS NULL THEN 'unparseable payment_sequential'
+               WHEN raw_installments IS NOT NULL AND installments_num IS NULL THEN 'unparseable payment_installments'
+               WHEN payment_value IS NULL THEN 'unparseable payment_value'
+               WHEN payment_value < 0 THEN 'negative payment_value'
+               WHEN payment_type IS NULL OR payment_type = '' THEN 'null payment_type'
+           END AS reject_reason
+    FROM parsed
 ),
 rejected AS (
     INSERT INTO qa.rejected_rows (source_table, reason, row_data, run_id)

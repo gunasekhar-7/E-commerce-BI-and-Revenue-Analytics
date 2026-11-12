@@ -36,15 +36,15 @@ hand-maintained here.
 
 | Measure | KPI | DAX core | SQL twin |
 |---|---|---|---|
-| `Net Revenue` | R-04 | `CALCULATE ( SUMX ( 'Sales', price + freight_value ), 'Order Status'[is_realised] = TRUE () )` | `R-04`, zero variance |
-| `Gross Item Revenue` | R-03 | `CALCULATE ( SUM ( 'Sales'[price] ), is_realised )` | derived from R-04 |
-| `Freight Revenue` | R-13 | `CALCULATE ( SUM ( 'Sales'[freight_value] ), is_realised )` | derived from R-04 |
-| `Delivered Orders` | R-07 | `CALCULATE ( DISTINCTCOUNT ( 'Sales'[order_id] ), is_realised )` | `R-07`, zero variance |
+| `Net Revenue` | R-04 | `CALCULATE ( SUMX ( 'Sales', price + freight_value ), 'Order Status'[is_realised] = TRUE (), 'Date Sales'[is_window_complete] = TRUE () )` | `R-04`, zero variance |
+| `Gross Item Revenue` | R-03 | `CALCULATE ( SUM ( 'Sales'[price] ), is_realised, is_window_complete )` | derived from R-04 |
+| `Freight Revenue` | R-13 | `CALCULATE ( SUM ( 'Sales'[freight_value] ), is_realised, is_window_complete )` | derived from R-04 |
+| `Delivered Orders` | R-07 | `CALCULATE ( DISTINCTCOUNT ( 'Sales'[order_id] ), is_realised, is_window_complete )` | `R-07`, zero variance |
 | `AOV` | R-04/R-07 | `DIVIDE ( [Net Revenue], [Delivered Orders] )` | `R-04-AOV`, zero variance |
-| `Active Customers` | R-09 | `CALCULATE ( DISTINCTCOUNT ( 'Customer'[customer_unique_id] ), is_realised )` | `C-01` |
+| `Active Customers` | R-09 | `CALCULATE ( DISTINCTCOUNT ( 'Sales'[customer_sk] ), is_realised, is_window_complete )` | `C-01` |
 | `Revenue per Active Customer` | — | `DIVIDE ( [Net Revenue], [Active Customers] )` | derived |
 | `Revenue MoM %` | R-10 | `DIVIDE ( [Net Revenue] - CALCULATE ( [Net Revenue], DATEADD ( …, -1, MONTH ) ), … )` | mart column `mom_pct` |
-| `Revenue MA3` | R-14 | `AVERAGEX ( DATESINPERIOD ( …, -3, MONTH ), [Net Revenue] )` | mart column `revenue_ma3` |
+| `Revenue MA3` | R-14 | `AVERAGEX ( month table over DATESINPERIOD ( …, -3, MONTH ), [Net Revenue] )` | `R-14`, zero variance |
 | `Top 20% Category Share` | R-11 | `DIVIDE ( top-20% item revenue, total item revenue )` | mart column |
 | `Cancellation Leak %` | R-06 | `DIVIDE ( value where is_leak, value ALL ( 'Order Status' ) )` | `R-06`, zero variance |
 
@@ -94,7 +94,7 @@ A reconciliation that tolerates a silent 6 cents is not a reconciliation.
 |---|---|---|
 | `Band Revenue Share [MODELLED]` | D-03 | real revenue, invented band label (A-22) |
 | `AOV by Band [MODELLED]` | D-04 | |
-| `Max Mix Shift [MODELLED]` | A-24 | 0.0753 measured; a guard, not a finding |
+| `Max Mix Shift [MODELLED]` | A-24 | 0.0762 measured; a guard, not a finding |
 | `AOV by Installment Band` | D-07 | the only real financing lever |
 
 ### Funnel (page 2)
@@ -119,7 +119,7 @@ marked as primary.
 
 | Measure | Meaning |
 |---|---|
-| `Reconciliation Checks` | 16 |
+| `Reconciliation Checks` | 18 |
 | `Reconciliations Passing` | must equal the above |
 | `Blocked KPI Count` | 2 (KPI-F-05, KPI-F-09) — a missing metric is not a zero |
 

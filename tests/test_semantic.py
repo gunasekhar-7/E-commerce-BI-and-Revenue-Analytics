@@ -7,25 +7,23 @@ what they do not prove: no DAX has been executed (A-60).
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 from sqlalchemy import text
 
+from src.pipeline.run_semantic import measure_names
 from src.utils.config import PROJECT_ROOT
-from src.utils.db import get_engine
 
-engine = get_engine()
 DAX = PROJECT_ROOT / "powerbi" / "measures.dax"
 MODEL = PROJECT_ROOT / "powerbi" / "model.md"
 
 
-def test_at_least_twelve_reconciliations():
+def test_at_least_twelve_reconciliations(engine):
     with engine.connect() as conn:
         n = conn.execute(text("SELECT count(*) FROM mart.bi_reconciliation")).scalar_one()
     assert n >= 12
 
 
-def test_every_reconciliation_is_at_zero_variance():
+def test_every_reconciliation_is_at_zero_variance(engine):
     with engine.connect() as conn:
         bad = conn.execute(
             text(
@@ -36,7 +34,7 @@ def test_every_reconciliation_is_at_zero_variance():
     assert bad == []
 
 
-def test_both_reconciliation_paths_are_exercised():
+def test_both_reconciliation_paths_are_exercised(engine):
     """A mart-vs-mart check is weaker evidence than a star recomputation."""
     with engine.connect() as conn:
         paths = dict(
@@ -49,24 +47,19 @@ def test_both_reconciliation_paths_are_exercised():
 
 
 def test_measure_library_has_at_least_thirty_measures():
-    names = [
-        line.split("=")[0].strip()
-        for line in DAX.read_text(encoding="utf-8").splitlines()
-        if re.match(r"^[A-Za-z][^/=]*=\s*$", line)
-    ]
+    names = measure_names()
     assert len(names) >= 30
+    assert not any(n.startswith("VAR ") for n in names), f"VAR lines leaked into measure list: {names}"
     assert len(set(names)) == len(names), "duplicate measure name"
 
 
 def test_no_measure_blends_the_two_subject_areas():
     """ADR-0001 at measure level: a measure may read funnel tables or sales tables."""
-    blocks = re.split(r"\n(?=[A-Za-z][^/=]*=\s*\n)", DAX.read_text(encoding="utf-8"))
+    blocks = re.split(r"\n(?=(?!VAR\s)[A-Za-z][^/=]*=\s*\n)", DAX.read_text(encoding="utf-8"))
     sales_markers = ("'Sales'", "'Revenue", "'RFM", "'Cohort", "'Customer", "'Profitability", "'Discount", "'Installment", "'Seller")
     funnel_markers = ("'Sessions'", "'Events'", "'Funnel", "'Event Mix'", "'Session Depth'")
     offenders = []
     for block in blocks:
-        if "' = " in block[:80]:
-            continue
         has_sales = any(m in block for m in sales_markers)
         has_funnel = any(m in block for m in funnel_markers)
         if has_sales and has_funnel:

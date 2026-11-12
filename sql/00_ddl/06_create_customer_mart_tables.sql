@@ -95,8 +95,8 @@ CREATE TABLE IF NOT EXISTS mart.cohort_retention (
     retention_rate_pct   NUMERIC(6,2),
     is_mature            BOOLEAN NOT NULL,
     is_below_min_size    BOOLEAN NOT NULL,
-    provenance_tag       TEXT NOT NULL DEFAULT 'REAL'
-                         CONSTRAINT ck_cohort_retention__provenance CHECK (provenance_tag = 'REAL'),
+    provenance_tag       TEXT NOT NULL DEFAULT 'PROXY'
+                         CONSTRAINT ck_cohort_retention__provenance CHECK (provenance_tag = 'PROXY'),
     is_synthetic         BOOLEAN NOT NULL DEFAULT false
                          CONSTRAINT ck_cohort_retention__not_synthetic CHECK (is_synthetic = false),
     load_run_id          UUID,
@@ -119,8 +119,8 @@ CREATE TABLE IF NOT EXISTS mart.cohort_summary (
     retention_m3_pct            NUMERIC(6,2),
     retention_m6_pct            NUMERIC(6,2),
     retention_m12_pct           NUMERIC(6,2),
-    provenance_tag              TEXT NOT NULL DEFAULT 'REAL'
-                                CONSTRAINT ck_cohort_summary__provenance CHECK (provenance_tag = 'REAL'),
+    provenance_tag              TEXT NOT NULL DEFAULT 'PROXY'
+                                CONSTRAINT ck_cohort_summary__provenance CHECK (provenance_tag = 'PROXY'),
     is_synthetic                BOOLEAN NOT NULL DEFAULT false
                                 CONSTRAINT ck_cohort_summary__not_synthetic CHECK (is_synthetic = false),
     load_run_id                 UUID,
@@ -176,3 +176,14 @@ CREATE TABLE IF NOT EXISTS mart.customer_summary (
 );
 COMMENT ON TABLE mart.customer_summary IS
     'Grain: one row (the snapshot). KPI-C-03..C-06, C-09 plus the A-13 F=1 measurement and the A-15 cohort threshold actually applied.';
+
+-- Idempotent migration for existing databases built with the old REAL constraint on proxy cohorts.
+ALTER TABLE mart.cohort_retention DROP CONSTRAINT IF EXISTS ck_cohort_retention__provenance;
+ALTER TABLE mart.cohort_retention ALTER COLUMN provenance_tag SET DEFAULT 'PROXY';
+UPDATE mart.cohort_retention SET provenance_tag = 'PROXY' WHERE provenance_tag <> 'PROXY';
+ALTER TABLE mart.cohort_retention ADD CONSTRAINT ck_cohort_retention__provenance CHECK (provenance_tag = 'PROXY');
+
+ALTER TABLE mart.cohort_summary DROP CONSTRAINT IF EXISTS ck_cohort_summary__provenance;
+ALTER TABLE mart.cohort_summary ALTER COLUMN provenance_tag SET DEFAULT 'PROXY';
+UPDATE mart.cohort_summary SET provenance_tag = 'PROXY' WHERE provenance_tag <> 'PROXY';
+ALTER TABLE mart.cohort_summary ADD CONSTRAINT ck_cohort_summary__provenance CHECK (provenance_tag = 'PROXY');

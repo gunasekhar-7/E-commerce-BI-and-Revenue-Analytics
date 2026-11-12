@@ -36,7 +36,7 @@ discount register with a labelled methodology and **no causal claim** — record
 
 **Late delivery and reviews.** Late orders score lower. This is an association in observational
 data, and it is reported as one. The actionable recommendation — fix delivery in Rio de Janeiro —
-rests on a *service gap* that is real and measured (11.66% late versus 4.40% in São Paulo), not on a
+rests on a *service gap* that is real and measured (12.15% late versus 4.50% in São Paulo), not on a
 prediction that fixing it will raise revenue.
 
 **Repeat purchase.** The 3.00% repeat rate is a property of this marketplace in this window. It is

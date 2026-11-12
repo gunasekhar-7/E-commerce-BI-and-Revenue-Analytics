@@ -39,7 +39,7 @@ def measure_names() -> list[str]:
     return [
         line.split("=")[0].strip()
         for line in DAX_FILE.read_text(encoding="utf-8").splitlines()
-        if re.match(r"^[A-Za-z][^/=]*=\s*$", line)
+        if re.match(r"^(?!VAR\s)[A-Za-z][^/=]*=\s*$", line)
     ]
 
 
@@ -155,35 +155,38 @@ def main() -> int:
     logger.info("run %s started", run_id)
 
     try:
-        run_sql_file(engine, SQL_DIR / "00_ddl" / "08_create_bi_reconciliation.sql", run_id)
-        with engine.begin() as conn:
-            conn.execute(text("TRUNCATE mart.bi_reconciliation"))
-        for path in sorted((SQL_DIR / "07_semantic").glob("*.sql")):
-            run_sql_file(engine, path, run_id)
-        register_table(
-            engine, "mart", "bi_reconciliation", "derived", "REAL",
-            "one row per semantic-layer measure",
-            source_file="sql/07_semantic/01_build_bi_reconciliation.sql",
-            built_by="src/pipeline/run_semantic.py",
-            note="Phase 8 gate: baseline vs recomputed value, zero variance required. DAX text carried per row (A-60).",
+        try:
+            run_sql_file(engine, SQL_DIR / "00_ddl" / "08_create_bi_reconciliation.sql", run_id)
+            with engine.begin() as conn:
+                conn.execute(text("TRUNCATE mart.bi_reconciliation"))
+            for path in sorted((SQL_DIR / "07_semantic").glob("*.sql")):
+                run_sql_file(engine, path, run_id)
+            register_table(
+                engine, "mart", "bi_reconciliation", "derived", "REAL",
+                "one row per semantic-layer measure",
+                source_file="sql/07_semantic/01_build_bi_reconciliation.sql",
+                built_by="src/pipeline/run_semantic.py",
+                note="Phase 8 gate: baseline vs recomputed value, zero variance required. DAX text carried per row (A-60).",
+            )
+        except Exception as exc:  # noqa: BLE001 - recorded, re-raised below
+            finish_run(engine, run_id, "failed", message=str(exc)[:900])
+            logger.exception("semantic build failed")
+            raise
+
+        elapsed = (datetime.now(timezone.utc) - started).total_seconds()
+        data = rows(engine)
+        names = measure_names()
+        failed = [r for r in data if r["status"] == "FAIL"]
+        report = write_report(run_id, data, elapsed, names)
+
+        finish_run(
+            engine, run_id,
+            "failed" if failed else "succeeded",
+            rows_affected=len(data),
+            message=f"{len(data)} reconciliations, {len(failed)} failing",
         )
-    except Exception as exc:  # noqa: BLE001 - recorded, re-raised below
-        finish_run(engine, run_id, "failed", message=str(exc)[:900])
-        logger.exception("semantic build failed")
-        raise
-
-    elapsed = (datetime.now(timezone.utc) - started).total_seconds()
-    data = rows(engine)
-    names = measure_names()
-    failed = [r for r in data if r["status"] == "FAIL"]
-    report = write_report(run_id, data, elapsed, names)
-
-    finish_run(
-        engine, run_id,
-        "failed" if failed else "succeeded",
-        rows_affected=len(data),
-        message=f"{len(data)} reconciliations, {len(failed)} failing",
-    )
+    finally:
+        engine.dispose()
 
     for r in data:
         logger.info("  %-10s %-38s %14s vs %14s  %s",

@@ -279,11 +279,11 @@ Measured on the built mart layer (window 2017-01-01 → 2018-08-31), read back f
 | Monthly revenue range | 127,482.37 (2017-01) → 1,153,364.20 (2017-11) | Growth narrative is available from `mart.revenue_monthly`; Nov 2017 is the peak month and no cause is claimed |
 | AOV (R-08) | 159.79 weighted; monthly AOV declines 169.98 → 155.17 | Revenue growth is order-driven, not basket-driven |
 | Category concentration (R-11) | top 20% of categories (15 of 74) = **76.33%** of item revenue; largest (Health Beauty) = 9.33% | High but not single-category dependent |
-| Regional mix | SP 38.36% of revenue (4.40% late), RJ 13.29% (11.66% late) | Delivery quality varies materially by state — a Phase 9 candidate, quantified here |
+| Regional mix | SP 38.36% of revenue (4.50% late), RJ 13.29% (12.15% late) | Delivery quality varies materially by state — a Phase 9 candidate, quantified here |
 | Cancellation leak (R-06) | 0.65% of order value; a further ~2.0% sits in in-flight statuses | Confirms R-06 stays a leak item, never netted into R-04 |
 | Installment association (D-07) | AOV 120.21 (1x) → 135.40 (2–3) → 181.83 (4–6) → 332.82 (7–12) → 414.31 (13+) | Monotonic association on a real field; A-25 still forbids causal wording |
 | Modelled margin (P-01..P-04) | 45.00% / 35.00% / 25.00% at low / central / high cost, **identical across categories** | P-04 is published as a range; no category margin ranking is possible, and none is produced |
-| Discount mix shift (A-24) | 0.0112–0.0753, all below the 0.10 flag | A-24 resolved as a delivered mechanism; bands are compositionally similar **for the synthetic register** |
+| Discount mix shift (A-24) | 0.0112–0.0762, all below the 0.10 flag | A-24 resolved as a delivered mechanism; bands are compositionally similar **for the synthetic register** |
 | Mart reconciliation | 15 assertions equal to the star to the cent; three dimension marts all land on 13,181,027.13 | Gate met: all mart totals reconcile to source |
 
 KPI verdicts unchanged. KPI-P-06 stays `BLOCKED` — the modelled band is not a

@@ -80,160 +80,163 @@ def main() -> int:
     logger.info("run %s started", run_id)
 
     try:
-        run_sql_file(engine, SQL_DIR / "00_ddl" / "09_create_insight_register.sql", run_id)
-        with engine.begin() as conn:
-            conn.execute(text("TRUNCATE mart.insight_claim"))
-        for path in sorted((SQL_DIR / "08_insights").glob("*.sql")):
-            run_sql_file(engine, path, run_id)
-        register_table(
-            engine, "mart", "insight_claim", "derived", "REAL",
-            "one row per published claim",
-            source_file="sql/08_insights/01_build_insight_register.sql",
-            built_by="src/pipeline/run_insights.py",
-            note="Phase 9 gate: value re-executed from source_sql; report sentences carry claim ids (A-61).",
-        )
-
-        with engine.connect() as conn:
-            claims = [
-                dict(r)
-                for r in conn.execute(
-                    text(
-                        "SELECT claim_id, finding_id, section, statement, value, unit, kpi_id,"
-                        " provenance, source_object, source_sql, source_file"
-                        " FROM mart.insight_claim ORDER BY claim_id"
-                    )
-                ).mappings().all()
-            ]
-
-        # 3. reproduce every value from its own query
-        results = []
-        for c in claims:
-            try:
-                with engine.connect() as conn:
-                    actual = conn.execute(text(c["source_sql"])).scalar()
-                actual = float(actual) if actual is not None else float("nan")
-                variance = round(actual - float(c["value"]), 4)
-                status = "PASS" if abs(variance) <= 0.005 else "FAIL"
-            except Exception as exc:  # noqa: BLE001 - recorded per claim
-                actual, variance, status = float("nan"), float("nan"), "FAIL"
-                logger.error("claim %s query failed: %s", c["claim_id"], exc)
-            results.append({**c, "verified": actual, "variance": variance, "status": status})
+        try:
+            run_sql_file(engine, SQL_DIR / "00_ddl" / "09_create_insight_register.sql", run_id)
             with engine.begin() as conn:
-                conn.execute(
-                    text(
-                        "UPDATE mart.insight_claim SET verified_value = :v, variance = :d,"
-                        " status = :s WHERE claim_id = :c"
-                    ),
-                    {"v": None if actual != actual else actual,
-                     "d": None if variance != variance else variance,
-                     "s": status, "c": c["claim_id"]},
-                )
-
-        # 4. cited object and file must exist
-        object_missing, file_missing = [], []
-        for c in results:
-            with engine.connect() as conn:
-                exists = conn.execute(
-                    text(
-                        "SELECT count(*) FROM information_schema.tables"
-                        " WHERE table_schema || '.' || table_name = :o"
-                    ),
-                    {"o": c["source_object"]},
-                ).scalar_one()
-            if not exists:
-                object_missing.append(c["claim_id"])
-            if not (PROJECT_ROOT / c["source_file"]).exists():
-                file_missing.append(c["claim_id"])
-
-        # 5. traceability
-        used: set[str] = set()
-        untraced: list[tuple[str, str]] = []
-        for p in TRACED_FILES:
-            text_body = p.read_text(encoding="utf-8")
-            used.update(f"C-{m}" for m in MARKER.findall(text_body))
-            untraced.extend((p.name, line) for line in untraced_blocks(p))
-        known = {c["claim_id"] for c in results}
-        unknown = sorted(used - known)
-        unused = sorted(known - used)
-
-        failed = [r for r in results if r["status"] == "FAIL"]
-        findings = len({r["finding_id"] for r in results})
-        ok = not (failed or object_missing or file_missing or untraced or unknown or unused)
-
-        out = ["# Insight Traceability Report\n"]
-        out.append("| Field | Value |\n|---|---|")
-        out.append(f"| Run ID | `{run_id}` |")
-        out.append(f"| Generated | {datetime.now(timezone.utc):%Y-%m-%d %H:%M:%S} UTC |")
-        out.append(f"| Claims | {len(results)} |")
-        out.append(f"| Reproduced exactly | {len(results) - len(failed)} |")
-        out.append(f"| Findings | {findings} |")
-        out.append(f"| Markers in reports | {len(used)} |")
-        out.append(f"| Untraced numeric lines | {len(untraced)} |")
-        out.append("")
-        out.append(
-            "**Verdict:** "
-            + ("traceability holds — every published number re-executes from its cited "
-               "query, every numeric sentence in the report carries a claim id, and every "
-               "claim is used." if ok else
-               "traceability broken — see the sections below; the report must not be published.")
-            + "\n"
-        )
-
-        out.append("## 1. Claims\n")
-        out.append("| Claim | Finding | Section | Value | Unit | Verified | Var | Provenance | KPI | Source |")
-        out.append("|---|---|---|---:|---|---:|---:|---|---|---|")
-        for r in results:
-            out.append(
-                f"| `{r['claim_id']}` | {r['finding_id']} | {r['section']} | {r['value']:,} | "
-                f"{r['unit']} | {r['verified']:,} | {r['variance']} | {r['provenance']} | "
-                f"{r['kpi_id']} | `{r['source_object']}` |"
+                conn.execute(text("TRUNCATE mart.insight_claim"))
+            for path in sorted((SQL_DIR / "08_insights").glob("*.sql")):
+                run_sql_file(engine, path, run_id)
+            register_table(
+                engine, "mart", "insight_claim", "derived", "REAL",
+                "one row per published claim",
+                source_file="sql/08_insights/01_build_insight_register.sql",
+                built_by="src/pipeline/run_insights.py",
+                note="Phase 9 gate: value re-executed from source_sql; report sentences carry claim ids (A-61).",
             )
-        out.append("")
 
-        out.append("## 2. Problems\n")
-        problems = [
-            ("Claims that do not reproduce", [r["claim_id"] for r in failed]),
-            ("Cited objects missing", object_missing),
-            ("Cited files missing", file_missing),
-            ("Markers with no claim", unknown),
-            ("Claims never used in a report", unused),
-        ]
-        if any(v for _, v in problems):
-            for label, vals in problems:
-                if vals:
-                    out.append(f"- **{label}:** {', '.join(vals)}")
-        else:
-            out.append("None.\n")
-        if untraced:
-            out.append("\n**Numeric lines without a claim id**\n")
-            for fname, line in untraced[:20]:
-                out.append(f"- `{fname}`: {line[:160]}")
-        out.append("")
+            with engine.connect() as conn:
+                claims = [
+                    dict(r)
+                    for r in conn.execute(
+                        text(
+                            "SELECT claim_id, finding_id, section, statement, value, unit, kpi_id,"
+                            " provenance, source_object, source_sql, source_file"
+                            " FROM mart.insight_claim ORDER BY claim_id"
+                        )
+                    ).mappings().all()
+                ]
 
-        out.append("## 3. Provenance mix\n")
-        out.append("| Provenance | Claims |")
-        out.append("|---|---:|")
-        for prov, n in sorted(
-            (p, sum(1 for r in results if r["provenance"] == p))
-            for p in {r["provenance"] for r in results}
-        ):
-            out.append(f"| {prov} | {n} |")
-        out.append("")
+            # 3. reproduce every value from its own query
+            results = []
+            for c in claims:
+                try:
+                    with engine.connect() as conn:
+                        actual = conn.execute(text(c["source_sql"])).scalar()
+                    actual = float(actual) if actual is not None else float("nan")
+                    variance = round(actual - float(c["value"]), 4)
+                    status = "PASS" if abs(variance) <= 0.005 else "FAIL"
+                except Exception as exc:  # noqa: BLE001 - recorded per claim
+                    actual, variance, status = float("nan"), float("nan"), "FAIL"
+                    logger.error("claim %s query failed: %s", c["claim_id"], exc)
+                results.append({**c, "verified": actual, "variance": variance, "status": status})
+                with engine.begin() as conn:
+                    conn.execute(
+                        text(
+                            "UPDATE mart.insight_claim SET verified_value = :v, variance = :d,"
+                            " status = :s WHERE claim_id = :c"
+                        ),
+                        {"v": None if actual != actual else actual,
+                         "d": None if variance != variance else variance,
+                         "s": status, "c": c["claim_id"]},
+                    )
 
-        path = REPORTS_DIR / "10_insight_validation.md"
-        path.write_text("\n".join(out) + "\n", encoding="utf-8")
-    except Exception as exc:  # noqa: BLE001 - recorded, re-raised below
-        finish_run(engine, run_id, "failed", message=str(exc)[:900])
-        logger.exception("insight build failed")
-        raise
+            # 4. cited object and file must exist
+            object_missing, file_missing = [], []
+            for c in results:
+                with engine.connect() as conn:
+                    exists = conn.execute(
+                        text(
+                            "SELECT count(*) FROM information_schema.tables"
+                            " WHERE table_schema || '.' || table_name = :o"
+                        ),
+                        {"o": c["source_object"]},
+                    ).scalar_one()
+                if not exists:
+                    object_missing.append(c["claim_id"])
+                if not (PROJECT_ROOT / c["source_file"]).exists():
+                    file_missing.append(c["claim_id"])
 
-    elapsed = (datetime.now(timezone.utc) - started).total_seconds()
-    finish_run(
-        engine, run_id,
-        "failed" if not ok else "succeeded",
-        rows_affected=len(results),
-        message=f"{len(results)} claims, {len(failed)} failed, {len(untraced)} untraced lines",
-    )
+            # 5. traceability
+            used: set[str] = set()
+            untraced: list[tuple[str, str]] = []
+            for p in TRACED_FILES:
+                text_body = p.read_text(encoding="utf-8")
+                used.update(f"C-{m}" for m in MARKER.findall(text_body))
+                untraced.extend((p.name, line) for line in untraced_blocks(p))
+            known = {c["claim_id"] for c in results}
+            unknown = sorted(used - known)
+            unused = sorted(known - used)
+
+            failed = [r for r in results if r["status"] == "FAIL"]
+            findings = len({r["finding_id"] for r in results})
+            ok = not (failed or object_missing or file_missing or untraced or unknown or unused)
+
+            out = ["# Insight Traceability Report\n"]
+            out.append("| Field | Value |\n|---|---|")
+            out.append(f"| Run ID | `{run_id}` |")
+            out.append(f"| Generated | {datetime.now(timezone.utc):%Y-%m-%d %H:%M:%S} UTC |")
+            out.append(f"| Claims | {len(results)} |")
+            out.append(f"| Reproduced exactly | {len(results) - len(failed)} |")
+            out.append(f"| Findings | {findings} |")
+            out.append(f"| Markers in reports | {len(used)} |")
+            out.append(f"| Untraced numeric lines | {len(untraced)} |")
+            out.append("")
+            out.append(
+                "**Verdict:** "
+                + ("traceability holds — every published number re-executes from its cited "
+                   "query, every numeric sentence in the report carries a claim id, and every "
+                   "claim is used." if ok else
+                   "traceability broken — see the sections below; the report must not be published.")
+                + "\n"
+            )
+
+            out.append("## 1. Claims\n")
+            out.append("| Claim | Finding | Section | Value | Unit | Verified | Var | Provenance | KPI | Source |")
+            out.append("|---|---|---|---:|---|---:|---:|---|---|---|")
+            for r in results:
+                out.append(
+                    f"| `{r['claim_id']}` | {r['finding_id']} | {r['section']} | {r['value']:,} | "
+                    f"{r['unit']} | {r['verified']:,} | {r['variance']} | {r['provenance']} | "
+                    f"{r['kpi_id']} | `{r['source_object']}` |"
+                )
+            out.append("")
+
+            out.append("## 2. Problems\n")
+            problems = [
+                ("Claims that do not reproduce", [r["claim_id"] for r in failed]),
+                ("Cited objects missing", object_missing),
+                ("Cited files missing", file_missing),
+                ("Markers with no claim", unknown),
+                ("Claims never used in a report", unused),
+            ]
+            if any(v for _, v in problems):
+                for label, vals in problems:
+                    if vals:
+                        out.append(f"- **{label}:** {', '.join(vals)}")
+            else:
+                out.append("None.\n")
+            if untraced:
+                out.append("\n**Numeric lines without a claim id**\n")
+                for fname, line in untraced[:20]:
+                    out.append(f"- `{fname}`: {line[:160]}")
+            out.append("")
+
+            out.append("## 3. Provenance mix\n")
+            out.append("| Provenance | Claims |")
+            out.append("|---|---:|")
+            for prov, n in sorted(
+                (p, sum(1 for r in results if r["provenance"] == p))
+                for p in {r["provenance"] for r in results}
+            ):
+                out.append(f"| {prov} | {n} |")
+            out.append("")
+
+            path = REPORTS_DIR / "10_insight_validation.md"
+            path.write_text("\n".join(out) + "\n", encoding="utf-8")
+        except Exception as exc:  # noqa: BLE001 - recorded, re-raised below
+            finish_run(engine, run_id, "failed", message=str(exc)[:900])
+            logger.exception("insight build failed")
+            raise
+
+        elapsed = (datetime.now(timezone.utc) - started).total_seconds()
+        finish_run(
+            engine, run_id,
+            "failed" if not ok else "succeeded",
+            rows_affected=len(results),
+            message=f"{len(results)} claims, {len(failed)} failed, {len(untraced)} untraced lines",
+        )
+    finally:
+        engine.dispose()
 
     logger.info("claims: %d, failed: %d, untraced lines: %d", len(results), len(failed), len(untraced))
     logger.info("report: %s (%.1fs)", path, elapsed)
