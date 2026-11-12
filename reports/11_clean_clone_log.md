@@ -106,3 +106,19 @@ Reproducing this on another machine requires Docker Desktop, Python 3.11, and th
 > container binds to `127.0.0.1` only, so a reproduction must set that variable in `.env` or the
 > environment before starting. The commands above were run before that hardening; the pipeline
 > itself is unchanged.
+
+---
+
+## 6. Post-review fresh-clone reproduction (2026-11-12, commit `e45a01f`)
+
+Re-executed from a completely empty clone directory outside the repository, an empty PostgreSQL 16
+database (`ecommerce_bi_clone`), and an empty `data/raw/` directory (live `download_data` fetch
+over HTTPS instead of copying local CSVs).
+
+| Check | Result |
+|---|---|
+| Clone & env | `git clone . <temp>/repo` at `e45a01f`, isolated Python 3.11.7 venv from `requirements.txt` |
+| Data fetch | `.venv/Scripts/python -m src.ingest.download_data` — **10/10 files downloaded and verified** (SHA-256 + byte size + gzip EOF) |
+| Pipeline | **9/9 stages exit 0** in a single invocation: `557.9s` (`init_db 2.0`, `load_raw 130.7`, `staging 157.9`, `warehouse 204.5`, `marts 31.6`, `customers 11.7`, `funnel 13.9`, `semantic 4.5`, `insights 1.2`) |
+| Tests | **77 passed in 4.47s** (`pytest tests/ -v`) |
+| Clean teardown | Temporary clone directory and `ecommerce_bi_clone` database dropped after verification |
