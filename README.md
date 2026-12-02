@@ -200,3 +200,4 @@ account of what this project does and does not demonstrate.
 Olist Brazilian E-Commerce Public Dataset (CC BY-NC-SA 4.0) via Kaggle/HuggingFace mirror;
 REES46 eCommerce events (CC BY 4.0). Attribution and integrity detail: `data/README.md`.
 No data is redistributed here — only the manifest of what to fetch and how it is verified.
+"# E-commerce-BI-and-Revenue-Analytics" 
